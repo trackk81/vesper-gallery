@@ -445,22 +445,29 @@ function hud(g){
 
 const touch=matchMedia('(any-pointer:coarse)').matches,scene=$('scene'),held=new Set();
 let wasm,g,fx=[],ready=false,paused=false,muted=false,actions=0,stickX=0,stickY=0,stick=null;
-let music,audio,gain,buffers=[],last=0,carry=0;
+let music,fury,orchestral=false,audio,gain,buffers=[],last=0,carry=0;
 const fields='x y bx by face look hp life result parries t dash cooldown grace hurt stun atk duration guard freeze shake flash timer span stride march trail red stamina posture walking chasing strong rage recoil contact swing lastSwing lastLook move chain rx ry progress impact beat blows radius overhead perfect bladeX canFinish execs autoGuard'.split(' ');
 function bytes(b64){return Uint8Array.from(atob(b64),v=>v.charCodeAt(0))}
-function sound(id){
- if(!audio||!buffers[id]||muted&&id!==6)return;
+function sound(id,when=0){
+ if(!audio||!buffers[id]||muted&&id!==6&&id!==14)return;
  const s=audio.createBufferSource(),v=audio.createGain();s.buffer=buffers[id];
- v.gain.value=id===6?.47:id>=7&&id<10?.92:.63;s.loop=id===6;
- s.connect(v);v.connect(gain);s.start();return s
+ v.gain.value=id===6?.45:id===14?0:id>=7&&id<10?.92:.63;s.loop=id===6||id===14;
+ if(id===14)fury=v.gain;
+ s.connect(v);v.connect(gain);s.start(when);return s
 }
 function audioOn(){
- if(audio){audio.resume();if(!music)music=sound(6)}
+ if(audio){audio.resume();if(!music){let at=audio.currentTime+.02;music=sound(6,at);sound(14,at)}}
 }
 function sync(){
  const ptr=wasm.snapshot(),view=new Float32Array(wasm.memory.buffer,ptr,1024);
  g={};let i=0;for(let f of fields)g[f]=view[i++];
  g.poses=[view.slice(i,i+6),view.slice(i+6,i+12)];i+=12;
+ if(fury&&orchestral!==Boolean(g.rage&&!g.result)){
+  orchestral=Boolean(g.rage&&!g.result);
+  fury.cancelScheduledValues(audio.currentTime);
+  fury.setValueAtTime(fury.value,audio.currentTime);
+  fury.linearRampToValueAtTime(orchestral?.40:0,audio.currentTime+.8)
+ }
  let cues=view[i++];while(cues-->0)sound(view[i++]);
  let count=view[i++];while(count-->0){
    let e={kind:view[i++],x:view[i++],y:view[i++],damage:view[i++],time:view[i++],dir:view[i++]};
