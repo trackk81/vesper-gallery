@@ -326,8 +326,8 @@ function sprite(sheet,frame,x,y,d,k,angle=0,old=-1,king=false){
  if(angle&&(['Leap','Somersault','Regent','Cast'].includes(sheet))){
    let cy=(t-b)*.41;c.translate(0,cy);c.rotate(angle);c.translate(0,-cy)
  }else c.rotate(angle);
- const kingCloth=king||['King','KingArts','Leap','Regent'].includes(sheet)||(sheet==='Cast'&&atlas.special[2].indexOf(frame)>=0&&atlas.special[2].indexOf(frame)<8);
- const free=sheet!=='Roll'&&sheet!=='Somersault'&&!(sheet==='Cast'&&(frame[0]===667||atlas.special[2].indexOf(frame)>=6));
+ const kingCloth=king||['King','KingArts','KingRun','Leap','Regent'].includes(sheet)||(sheet==='Cast'&&atlas.special[2].indexOf(frame)>=0&&atlas.special[2].indexOf(frame)<8);
+ const free=sheet!=='Landing'&&sheet!=='Roll'&&sheet!=='Somersault'&&!(sheet==='Cast'&&(frame[0]===667||atlas.special[2].indexOf(frame)>=6));
  function draw(left,top,right,bottom){
   if(free&&fabric&&fabric(sheet,kingCloth,left,top,right,bottom,p,b))return;
   c.drawImage(img[sheet],left,top,right-left,bottom-top,left-p,top-b,right-left,bottom-top)}
@@ -355,11 +355,20 @@ function prepareLight(){
 function special(g,boss){
  let [sheet,n,dx,up,size,dir]=g.poses[+boss];if(!sheet)return false;
  let [x,y,k]=boss?foot(g.bx,g.by):foot(g.poseX,g.poseY);
- let a=x+dx*dir*k,b=y+(6-up)*k,f=atlas.special[sheet-9][n];
+ let a=x+dx*dir*k,b=y+(6-up)*k,f=sheet===18?atlas.landingFrames[n]:sheet===17?atlas.flipFrames[n]:sheet===16?atlas.kingRunFrames[n]:atlas.special[sheet-9][n];
  let angle=g.poses[+boss][6];
  if(sheet===10&&n===6&&g.move===14){f=f.slice();f[2]=1020}
- if(sheet===12&&n>=4&&n<=8&&g.move===14)angle=(((g.progress-.49)/.346*8)%1-.5)*34;
- sprite(['Leap','Valor','Cast','Somersault','Regent'][sheet-9],f,a,b,dir,size*k,angle*PI/180);
+ if(sheet===17){
+   let [l,t,r,bt,px]=f;
+   c.save();c.translate(a,b);c.scale(dir*size*k,size*k);c.rotate(angle*PI/180);
+   const piece=(x0,y0,x1,y1)=>c.drawImage(img.Backflip,x0,y0,x1-x0,y1-y0,x0-px,y0-atlas.flipCenters[n],x1-x0,y1-y0);
+   if(n===1){piece(l,t,830,270);piece(l,270,r,bt)}
+   else if(n===2){piece(l,t,r,270);piece(877,270,r,bt)}
+   else piece(l,t,r,bt);
+   c.restore();
+   return true
+ }
+ sprite(sheet===18?'Landing':sheet===16?'KingRun':['Leap','Valor','Cast','Somersault','Regent'][sheet-9],f,a,b,dir,size*k,angle*PI/180);
  if(boss&&g.move===8&&n<=1){
   let h=a+dir*(n===0?118:158)*size*k,v=b-(n===0?251:226)*size*k;
   c.save();c.globalCompositeOperation='lighter';
@@ -370,12 +379,13 @@ function special(g,boss){
  return true
 }
 function blades(g){
- for(let [a,b,dx,dy] of g.blades){
+ for(let [a,b,dx,dy,back] of g.blades){
   const [x,y,k]=foot(a,b),[x2,y2]=foot(a+8*dx,b+8*dy);
   const d=dx<0?-1:1;
   glow(x,y,66,12,'#33212bae');
   c.save();c.translate(x,y-86*k);c.scale(d*k,k);c.rotate(Math.atan2(y2-y,abs(x2-x)));
-  glow(-35,0,141,32,'#ffa92d');glow(-35,0,114,8,'#fff0af');
+  glow(-35,0,141,32,back?'#2fbfff':'#ffa92d');glow(-35,0,114,8,back?'#dbffff':'#fff0af');
+  if(back){glow(-92,-8,105,4,'#75ecff');glow(-83,8,88,4,'#b2f9ff')}
   sprite('Cast',[667,443,824,479,765],0,0,1,.84);c.restore()
  }
 }
@@ -413,7 +423,6 @@ function boss(g){
     n=u<.54?3:6;x+=d*k*(26*u-14)
   }else return pose(g.swing===2?(u<.62?4:3):(u<.37||g.timer<.07?0:1),-19*sin(u*PI)+14*u**6)
  }else if(g.move===5)n=7;
- else if(g.chasing)n=1+(Math.floor(g.march)%2);
  sprite('King',atlas.frames[1][n],x,y+k*[10,10,11,16,12,11,32,15,15][n],d,k,0,n,true)
 }
 function knight(g){
@@ -717,7 +726,7 @@ function sync(){
  g={};let i=0;for(let f of fields)g[f]=view[i++];
  g.poses=[view.slice(i,i+7),view.slice(i+7,i+14)];i+=14;
  g.blades=[];
- for(let j=0;j<3;j++,i+=5)if(view[i])g.blades.push(view.slice(i+1,i+5));
+ for(let left=view[i++];left>0;left--,i+=6)if(view[i])g.blades.push(view.slice(i+1,i+6));
  if(fury&&orchestral!==Boolean(g.rage&&!g.result)){
   orchestral=Boolean(g.rage&&!g.result);
   fury.cancelScheduledValues(audio.currentTime);
@@ -840,7 +849,7 @@ function frame(now){
 }
 async function boot(){
  const mod=await WebAssembly.instantiate(bytes(binary));wasm=mod.instance.exports;
- if(wasm.trials()!==98)throw Error('전투 판정 테스트 실패');
+ if(wasm.trials()!==107)throw Error('전투 판정 테스트 실패');
  await Promise.all(Object.entries(pictures).map(async([name,src])=>{
   let pic=img[name]=new Image();pic.src='data:image/png;base64,'+src;await pic.decode()
  }));
