@@ -89,11 +89,11 @@ function burst(e){
  if(k===4&&e.damage===5){
    const [x,y]=foot(e.x,e.y);
    sprayStart=deposit;
-   for(let n=0;n<104;n++){
-     let i=23000+(deposit++%1400),a=n*2.4,r=350+630*rand();
+   for(let n=0;n<236;n++){
+     let i=23000+(deposit++%1400),a=n*2.4+rand()*.37,r=425+840*rand();
      ember[i]=-1;
-     points.set([x-800+112*e.dir+23*cos(a),(y-564)/.342+26*sin(a),163+25*sin(a),5+4*rand(),a,.41,.95,.68+rand()*.66],i*8);
-     speed.set([r*cos(a)-96*e.dir,240*sin(n*3.7),240+r*.78*sin(a),12+13*rand(),2.4*cos(a),.38,0],i*7);
+     points.set([x-800+174*e.dir+34*cos(a),(y-564)/.342+42*sin(a),248+28*sin(a),5+4*rand(),a,.41,.95,.68+rand()*.66],i*8);
+     speed.set([r*cos(a)+172*e.dir,375*sin(n*3.7),290+r*.79*sin(a),12+13*rand(),2.4*cos(a),.38,0],i*7);
      active.add(i)
    }
  }
@@ -327,7 +327,7 @@ function sprite(sheet,frame,x,y,d,k,angle=0,old=-1,king=false){
    let cy=(t-b)*.41;c.translate(0,cy);c.rotate(angle);c.translate(0,-cy)
  }else c.rotate(angle);
  const kingCloth=king||['King','KingArts','KingRun','Leap','Regent'].includes(sheet)||(sheet==='Cast'&&atlas.special[2].indexOf(frame)>=0&&atlas.special[2].indexOf(frame)<8);
- const free=sheet!=='Ascend'&&sheet!=='Kneel'&&sheet!=='Resolve'&&sheet!=='Landing'&&sheet!=='Roll'&&sheet!=='Somersault'&&!(sheet==='Cast'&&(frame[0]===667||atlas.special[2].indexOf(frame)>=6));
+ const free=sheet!=='Reel'&&sheet!=='Ascend'&&sheet!=='Kneel'&&sheet!=='Resolve'&&sheet!=='Landing'&&sheet!=='Roll'&&sheet!=='Somersault'&&!(sheet==='Cast'&&(frame[0]===667||atlas.special[2].indexOf(frame)>=6));
  function draw(left,top,right,bottom){
   if(free&&fabric&&fabric(sheet,kingCloth,left,top,right,bottom,p,b))return;
   c.drawImage(img[sheet],left,top,right-left,bottom-top,left-p,top-b,right-left,bottom-top)}
@@ -355,7 +355,7 @@ function prepareLight(){
 function special(g,boss){
  let [sheet,n,dx,up,size,dir]=g.poses[+boss];if(!sheet)return false;
  let [x,y,k]=boss?foot(g.bx,g.by):foot(g.poseX,g.poseY);
- let a=x+dx*dir*k,b=y+(6-up)*k,f=sheet===21?atlas.kneelFrames[n]:sheet===20?atlas.ascendFrames[n]:sheet===19?atlas.resolveFrames[n]:sheet===18?atlas.landingFrames[n]:sheet===17?atlas.flipFrames[n]:sheet===16?atlas.kingRunFrames[n]:atlas.special[sheet-9][n];
+ let a=x+dx*dir*k,b=y+(6-up)*k,f=sheet===22?atlas.reelFrames[n]:sheet===21?atlas.kneelFrames[n]:sheet===20?atlas.ascendFrames[n]:sheet===19?atlas.resolveFrames[n]:sheet===18?atlas.landingFrames[n]:sheet===17?atlas.flipFrames[n]:sheet===16?atlas.kingRunFrames[n]:atlas.special[sheet-9][n];
  let angle=g.poses[+boss][6];
  if(sheet===19&&n===2&&g.progress>=.145){f=f.slice();f[2]=1244}
  if(sheet===17){
@@ -368,7 +368,7 @@ function special(g,boss){
    c.restore();
    return true
  }
- sprite(sheet===21?'Kneel':sheet===20?'Ascend':sheet===19?'Resolve':sheet===18?'Landing':sheet===16?'KingRun':['Leap','Valor','Cast','Somersault','Regent'][sheet-9],f,a,b,dir,size*k,angle*PI/180);
+ sprite(sheet===22?'Reel':sheet===21?'Kneel':sheet===20?'Ascend':sheet===19?'Resolve':sheet===18?'Landing':sheet===16?'KingRun':['Leap','Valor','Cast','Somersault','Regent'][sheet-9],f,a,b,dir,size*k,angle*PI/180);
  if(boss&&g.move===8&&n<=1){
   let h=a+dir*(n===0?118:158)*size*k,v=b-(n===0?251:226)*size*k;
   c.save();c.globalCompositeOperation='lighter';
@@ -516,7 +516,7 @@ function effects(g){
    }else if(id===4&&e.damage===5){
      if(e.damage===5&&sprayStart>=0){
        c.globalAlpha=min(1,(.78-a)*3);
-       for(let i=0;i<48;i++){
+       for(let i=0;i<102;i++){
          let j=(23000+(sprayStart+i)%1400)*8,z=points[j+2],r=points[j+3]*(1+min(.5,z*.001));
          c.save();c.translate(800+points[j]+panX,564+points[j+1]*.342-z*.94+panY);
          c.rotate(points[j+4]);c.scale(1,.38+.62*abs(sin(points[j+5])));
@@ -527,10 +527,17 @@ function effects(g){
      x+=e.dir*118*k;y-=144*k;
      glow(x,y,47,30,'#ff760ada');glow(x,y,34,4,'#ffeeb8')
    }else if(id===4&&(e.damage===6||e.damage===4)&&a<.405){
-     let cut=e.damage===6,sec=cut?a:a+.10-min(.10,g.freeze);
+     let cut=e.damage===6,sec=cut?a:a+g.pierceHold-min(g.pierceHold,g.freeze);
      let fade=t=>{let u=clamp(sec/t,0,1);return 1-u*u*(3-2*u)};
      let f=fade(.51),core=fade(.235);
      c.translate(x+e.dir*(cut?128:114)*k,y-(cut?196:154)*k);c.scale(e.dir*k,k);
+     if(!cut){
+       const glint=(1-fade(.059))*fade(.39);
+       c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.82*glint;
+       glow(0,0,275,167,'#85eaff');glow(0,0,121,106,'#fffdf3');
+       c.rotate(-3*PI/180);glow(0,0,520,14,'#ffffff');
+       c.rotate(-71*PI/180);glow(0,0,166,6,'#ebffff');c.restore()
+     }
      c.globalAlpha=.73*f;glow(0,0,209,146,cut?'#10afbf':'#f36d22');
      c.globalAlpha=f;
      for(let j=0;j<(cut?64:36);j++){
@@ -688,8 +695,8 @@ function hud(g){
    rect(x,73,w*v,4,'#ffffd94a');for(let i=1;i<n;i++)rect(x+i*w/n-1,73,2,16,dark);
    gem(x-10,81,6);gem(x+w+10,81,6)
  }
- bar(68,362,g.hp/100,g.red/100,'#26a399',5);bar(889,640,g.life/740,g.trail/740,g.rage?'#e23825':'#ac2836',10);
- text('이셀   /   ISEL',66,43,26,light,'left');text(g.hp+'  /  100',430,47,21,light,'right');
+ bar(68,362,g.hp/g.playerMax,g.red/g.playerMax,'#26a399',5);bar(889,640,g.life/g.bossMax,g.trail/g.bossMax,g.rage?'#e23825':'#ac2836',10);
+ text('이셀   /   ISEL',66,43,26,light,'left');text(g.hp+'  /  '+g.playerMax,430,47,21,light,'right');
  rect(66,96,366,11,dark);rect(68,98,g.stamina*3.62,7,g.stamina<28?'#f69154':'#b4db73');
  text(g.rage?'II   격노':'I   봉인',888,46,21,gold,'left');text('몰락한 왕   ·   모르칸',1532,43,27,light,'right');
  text('은방울꽃 회랑',659,42,24);line(538,68,780,68,gold,1);gem(659,68,6);
@@ -725,12 +732,12 @@ function hud(g){
 const touch=matchMedia('(any-pointer:coarse)').matches,scene=$('scene'),held=new Set();
 let wasm,g,fx=[],ready=false,paused=false,muted=false,actions=0,stickX=0,stickY=0,stick=null;
 let music,fury,scoreBus,orchestral=false,audio,gain,buffers=[],last=0,carry=0;
-const fields='x y bx by face look hp life result parries t dash cooldown grace hurt stun atk duration guard freeze shake flash timer span stride march trail red stamina posture walking chasing strong rage recoil contact swing lastSwing lastLook move chain rx ry progress impact beat blows radius overhead perfect thrown canFinish execs autoGuard zoom camX camY rushTail burnAge burnDir focus rate poseX poseY'.split(' ');
+const fields='x y bx by face look hp life result parries t dash cooldown grace hurt stun atk duration guard freeze shake flash timer span stride march trail red stamina posture walking chasing strong rage recoil contact swing lastSwing lastLook move chain rx ry progress impact beat blows radius overhead perfect thrown canFinish execs autoGuard zoom camX camY rushTail burnAge burnDir focus rate poseX poseY playerMax bossMax pierceHold'.split(' ');
 function bytes(b64){return Uint8Array.from(atob(b64),v=>v.charCodeAt(0))}
 function sound(id,when=0){
  if(!audio||!buffers[id]||muted&&id!==6&&id!==14)return;
  const s=audio.createBufferSource(),v=audio.createGain();s.buffer=buffers[id];
- v.gain.value=id===6?.45:id===14?0:id>=15?.87:id>=7&&id<10?.92:.63;s.loop=id===6||id===14;
+ v.gain.value=id===6?.45:id===14?0:id>=7&&id<=9?.92*1.2:[20,21,38].includes(id)?.87*1.2:id===36?1:id>=15?.87:.63;s.loop=id===6||id===14;
  if(id===14)fury=v.gain;
  s.connect(v);v.connect(s.loop?scoreBus:gain);s.start(when);return s
 }
@@ -867,7 +874,7 @@ function frame(now){
 }
 async function boot(){
  const mod=await WebAssembly.instantiate(bytes(binary));wasm=mod.instance.exports;
- if(wasm.trials()!==118)throw Error('전투 판정 테스트 실패');
+ if(wasm.trials()!==123)throw Error('전투 판정 테스트 실패');
  await Promise.all(Object.entries(pictures).map(async([name,src])=>{
   let pic=img[name]=new Image();pic.src='data:image/png;base64,'+src;await pic.decode();
   if(name==='Resolve'){
