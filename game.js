@@ -327,7 +327,7 @@ function sprite(sheet,frame,x,y,d,k,angle=0,old=-1,king=false){
    let cy=(t-b)*.41;c.translate(0,cy);c.rotate(angle);c.translate(0,-cy)
  }else c.rotate(angle);
  const kingCloth=king||['King','KingArts','KingRun','Leap','Regent'].includes(sheet)||(sheet==='Cast'&&atlas.special[2].indexOf(frame)>=0&&atlas.special[2].indexOf(frame)<8);
- const free=sheet!=='Resolve'&&sheet!=='Landing'&&sheet!=='Roll'&&sheet!=='Somersault'&&!(sheet==='Cast'&&(frame[0]===667||atlas.special[2].indexOf(frame)>=6));
+ const free=sheet!=='Ascend'&&sheet!=='Kneel'&&sheet!=='Resolve'&&sheet!=='Landing'&&sheet!=='Roll'&&sheet!=='Somersault'&&!(sheet==='Cast'&&(frame[0]===667||atlas.special[2].indexOf(frame)>=6));
  function draw(left,top,right,bottom){
   if(free&&fabric&&fabric(sheet,kingCloth,left,top,right,bottom,p,b))return;
   c.drawImage(img[sheet],left,top,right-left,bottom-top,left-p,top-b,right-left,bottom-top)}
@@ -355,7 +355,7 @@ function prepareLight(){
 function special(g,boss){
  let [sheet,n,dx,up,size,dir]=g.poses[+boss];if(!sheet)return false;
  let [x,y,k]=boss?foot(g.bx,g.by):foot(g.poseX,g.poseY);
- let a=x+dx*dir*k,b=y+(6-up)*k,f=sheet===19?atlas.resolveFrames[n]:sheet===18?atlas.landingFrames[n]:sheet===17?atlas.flipFrames[n]:sheet===16?atlas.kingRunFrames[n]:atlas.special[sheet-9][n];
+ let a=x+dx*dir*k,b=y+(6-up)*k,f=sheet===21?atlas.kneelFrames[n]:sheet===20?atlas.ascendFrames[n]:sheet===19?atlas.resolveFrames[n]:sheet===18?atlas.landingFrames[n]:sheet===17?atlas.flipFrames[n]:sheet===16?atlas.kingRunFrames[n]:atlas.special[sheet-9][n];
  let angle=g.poses[+boss][6];
  if(sheet===19&&n===2&&g.progress>=.145){f=f.slice();f[2]=1244}
  if(sheet===17){
@@ -368,7 +368,7 @@ function special(g,boss){
    c.restore();
    return true
  }
- sprite(sheet===19?'Resolve':sheet===18?'Landing':sheet===16?'KingRun':['Leap','Valor','Cast','Somersault','Regent'][sheet-9],f,a,b,dir,size*k,angle*PI/180);
+ sprite(sheet===21?'Kneel':sheet===20?'Ascend':sheet===19?'Resolve':sheet===18?'Landing':sheet===16?'KingRun':['Leap','Valor','Cast','Somersault','Regent'][sheet-9],f,a,b,dir,size*k,angle*PI/180);
  if(boss&&g.move===8&&n<=1){
   let h=a+dir*(n===0?118:158)*size*k,v=b-(n===0?251:226)*size*k;
   c.save();c.globalCompositeOperation='lighter';
@@ -880,7 +880,7 @@ function frame(now){
 }
 async function boot(){
  const mod=await WebAssembly.instantiate(bytes(binary));wasm=mod.instance.exports;
- if(wasm.trials()!==111)throw Error('전투 판정 테스트 실패');
+ if(wasm.trials()!==115)throw Error('전투 판정 테스트 실패');
  await Promise.all(Object.entries(pictures).map(async([name,src])=>{
   let pic=img[name]=new Image();pic.src='data:image/png;base64,'+src;await pic.decode();
   if(name==='Resolve'){
