@@ -14,7 +14,7 @@ function liftPetal(i){
 }
 let waves=[],active=new Set(),walk=0,march=0,seed=51234,needsDraw=true;
 function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
-let deposit=0,rain=0,sprayStart=-1;
+let deposit=0,rain=0,sprayStart=-1,fireBed=null,litAge=null;
 function fall(dt){
  rain+=dt*11;
  while(rain>=1){
@@ -27,6 +27,7 @@ function fall(dt){
  }
 }
 function seedBed(){
+ fireBed=litAge=null;bed.style.opacity='';
  caught.fill(0);ember.fill(-1);petalRadius.fill(0);sprayStart=-1;deposit=0;rain=0;points.fill(0);
  seed=51234;active.clear();waves=[];speed.fill(0);walk=march=0;needsDraw=true;
  for(let i=0;i<23000;i++){
@@ -41,8 +42,25 @@ function petalRenderer(){
  let gl=bed.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});
  if(!gl){
    let paint=bed.getContext('2d');
+   const coals=Array.from({length:12},(_,n)=>{
+    const a=document.createElement('canvas');a.width=a.height=32;
+    let ctx=a.getContext('2d');ctx.drawImage(img.Petals,962,767,121,125,0,0,32,32);
+    ctx.globalCompositeOperation='source-in';ctx.fillStyle='rgb('+min(255,64+n*23)+','+(22+n*13)+',25)';
+    ctx.fillRect(0,0,32,32);return a
+   });
    return ()=>{paint.clearRect(0,0,1660,900);for(let i=0;i<min(N,23000+deposit);i++){
-    let j=i*8,r=points[j+3];paint.drawImage(img.Petals,962,767,121,125,830+points[j]-r,560+points[j+1]*.342-points[j+2],r*2,r*.9);
+    let j=i*8,r=points[j+3];if(!r)continue;
+    let x=830+points[j],y=561+points[j+1]*.342-points[j+2]*.94,tone=points[j+6];
+    if(tone<0){
+     let ry=r*(.34+.63*abs(sin(points[j+5])));
+     paint.translate(x,y);paint.rotate(points[j+4]);
+     paint.drawImage(coals[Math.round((-tone-1)*11)],-r,-ry,2*r,2*ry);
+     paint.setTransform(1,0,0,1,0,0)
+    }else {
+     if(fireBed)paint.globalAlpha=.35;
+     paint.drawImage(img.Petals,962,767,121,125,x-r,y-r*.45,r*2,r*.9);
+     paint.globalAlpha=1
+    }
    }}
  }
  let prog=gl.createProgram();
@@ -66,8 +84,16 @@ function petalRenderer(){
  if(any(greaterThan(abs(uv-.5),vec2(.5))))discard;
  vec4 rect=part==0?vec4(962,767,121,125):(part==1?vec4(1759,802,91,97):vec4(1424,589,77,66));
  vec4 t=texture(tex,(rect.xy+uv*rect.zw)/vec2(1920,1080));
- vec3 tint=mix(vec3(1.,1.,.99),vec3(1.,.82,.88),rot.w);
- color=vec4(mix(t.rgb,vec3(1.,.96,.96),.24)*tint*t.a,t.a);
+ vec3 tint=mix(vec3(1.,1.,.99),vec3(1.,.82,.88),fract(rot.w));
+ if(rot.w<0.){
+   float h=-1.-rot.w;
+   tint=vec3(.19+1.16*h,.062+.69*h*h,.047+.19*h*h);
+   color=vec4(mix(t.rgb,vec3(1.),.49)*tint*t.a,t.a);
+ }else {
+   vec3 base=mix(t.rgb,vec3(1.,.96,.96),.24)*tint;
+   if(rot.w>=2.)base=.31*base+.69*vec3(.078,.055,.137);
+   color=vec4(base*t.a,t.a);
+ }
  }`]]){
    let sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);
    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));gl.attachShader(prog,sh);
@@ -104,6 +130,26 @@ function burst(e){
  flags.forEach((f,i)=>{let dx=(i?741:-741)-e.x;f.force+=Math.sign(dx)*power*2.8/(1+(dx/630)**2+((280+e.y)/660)**2)});
 }
 function petals(dt,g){
+ if(g.move===18&&g.span-g.timer>1.46){
+   if(!fireBed){
+     fireBed=new Float32Array(wasm.memory.buffer,wasm.bedBuffer(),N*16);
+     // A lifted sprite may still belong to the charge's front pass.
+     for(let i of active)if(!points[i*8+3]&&petalRadius[i])points[i*8+3]=petalRadius[i];
+     fireBed.set(points);fireBed.set(speed,8*N);litAge=fireBed.subarray(15*N);litAge.fill(-1);
+     bed.style.opacity='0';active.clear();waves.length=0;
+   }
+   wasm.firestorm(panX,panY,dt);
+   points.set(fireBed.subarray(0,8*N));speed.set(fireBed.subarray(8*N,15*N));
+   // Keep the physical radius in the solver, curl only the rendered edges.
+   for(let i=0;i<N;i++){
+     let age=litAge[i],j=8*i;
+     if(age>=0){
+       let f=min(1,age/.31);
+       points[j+3]*=1-f*f*(3-2*f)*(.49+.29*(1+points[j+6]))
+     }else points[j+6]+=2
+   }
+   spray();return
+ }
  if(dt>0){
  if(g.t>0&&!g.result)fall(dt);
  {
@@ -590,7 +636,9 @@ function inferno(g,front){
   }
   if(kind===7){
     c.save();c.beginPath();c.arc(x,y,w,0,2*PI);c.clip();
-    c.drawImage(img.EmberHall,panX-36,panY-21,1672,941);c.restore();continue
+    c.drawImage(img.EmberHall,panX-36,panY-21,1672,941);c.restore();
+    if(fireBed)c.drawImage(bed,panX-30,panY);
+    continue
   }
   if(kind===6){
     let [l,t,r,b,pivot]=cell?atlas.special[1][8]:atlas.frames[0][0];
@@ -627,6 +675,18 @@ const petalRects=[[962,767,121,125],[1759,802,91,97],[1424,589,77,66]];
 const singed=[];
 function cinders(g,front){
  const plane=(foot(g.bx,g.by)[1]-564)/.342;
+ if(fireBed){
+   for(let i=0;i<N;i+=13){
+     let j=8*i,h=-1-points[j+6],r=points[j+3];
+     if(!r||h<.32||points[j+2]<18||(points[j+1]>=plane)!==front)continue;
+     let x=800+points[j]+panX,y=564+points[j+1]*.342-points[j+2]*.94+panY;
+     let cell=(i+Math.floor(litAge[i]*34))&31,w=r*1.16,l=r*(1.22+1.29*h);
+     c.save();c.globalAlpha=.57*h;glow(x,y,r*1.7,r*1.7,'#ff5809');
+     c.globalAlpha=.87*h;c.translate(x,y);c.rotate(clamp(-speed[i*7]*.002094,-1.19,1.19));
+     c.drawImage(img.Flame,cell%8*104,(cell>>3)*148,104,148,-w/2,-l,w,l);c.restore()
+   }
+   return
+ }
  const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
  for(let i of active){
    let j=i*8,age=ember[i];
