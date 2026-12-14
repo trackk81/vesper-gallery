@@ -4,12 +4,25 @@ const $=id=>document.getElementById(id), img={}, bg=$('hall').getContext('2d',{a
 const {sin,cos,sqrt,abs,min,max,exp,PI}=Math,clamp=(x,a,b)=>max(a,min(b,x)), scale=y=>1800/(1992-.978*y);
 function foot(x,y){let k=scale(y);return [800+x*k,450+(250+.208*y)*k,k]}
 let panX=0,panY=0,time=0,draft=0,windSpeed=0;
-const bed=$('petals'),N=23000,points=new Float32Array(N*8),speed=new Float32Array(N*7);
+const bed=$('petals'),N=24400,points=new Float32Array(N*8),speed=new Float32Array(N*7);
 let waves=[],active=new Set(),walk=0,march=0,seed=51234,needsDraw=true;
 function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+let deposit=0,rain=0;
+function fall(dt){
+ rain+=dt*11;
+ while(rain>=1){
+   rain--;
+   const i=23000+(deposit++%1400),j=i*8,h=i*7;
+   const y=42+rand()*988;
+   points.set([rand()*1710-892,y,612+y*.36,8+rand()*9,rand()*6.28,.45,rand()*.8,.65+rand()*.36],j);
+   speed.set([28+rand()*68,rand()*58-29,-90,rand()*6+2,rand()*1.2,0,0],h);
+   active.add(i)
+ }
+}
 function seedBed(){
+ deposit=0;rain=0;points.fill(0);
  seed=51234;active.clear();waves=[];speed.fill(0);walk=march=0;needsDraw=true;
- for(let i=0;i<N;i++){
+ for(let i=0;i<23000;i++){
   let x=(rand()-.5)*1690,y=11+rand()*1022;
   if(i>12500&&i<19200){let d=rand()**1.85*248+36*(1+sin(x*.019));y=i%2?15+d:1026-d}
   if(i>=19200){let a=(i%14)*.9;x=clamp(694*cos(a)+(rand()+rand()-1)*214,-845,845);y=clamp(456+323*sin(a*2.6)+(rand()+rand()-1)*255,12,1033)}
@@ -21,7 +34,7 @@ function petalRenderer(){
  let gl=bed.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});
  if(!gl){
    let paint=bed.getContext('2d');
-   return ()=>{paint.clearRect(0,0,1660,900);for(let i=0;i<N;i++){
+   return ()=>{paint.clearRect(0,0,1660,900);for(let i=0;i<min(N,23000+deposit);i++){
     let j=i*8,r=points[j+3];paint.drawImage(img.Petals,962,767,121,125,830+points[j]-r,560+points[j+1]*.342-points[j+2],r*2,r*.9);
    }}
  }
@@ -32,7 +45,7 @@ function petalRenderer(){
  void main(){
  vec2 xy=vec2(p.x,111.+p.y*.342-p.z*.94);
  gl_Position=vec4(xy.x/830.,-xy.y/450.,0.,1.);
- gl_PointSize=2.5*p.w;
+ gl_PointSize=2.5*p.w*(gl_VertexID<23000?1.:1.+min(1.9,p.z*.0037));
  rot=vec4(cos(attr.x),sin(attr.x),.345+abs(sin(attr.y))*.63,attr.z);
  part=gl_VertexID%3;
  }`],[gl.FRAGMENT_SHADER,`#version 300 es
@@ -56,7 +69,7 @@ function petalRenderer(){
  for(let i=0;i<2;i++){gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);gl.enableVertexAttribArray(i)}
  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img.Petals);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
- return ()=>{gl.clear(gl.COLOR_BUFFER_BIT);gl.bufferData(gl.ARRAY_BUFFER,points,gl.DYNAMIC_DRAW);gl.drawArrays(gl.POINTS,0,N)};
+ return ()=>{gl.clear(gl.COLOR_BUFFER_BIT);gl.bufferData(gl.ARRAY_BUFFER,points,gl.DYNAMIC_DRAW);gl.drawArrays(gl.POINTS,0,min(N,23000+deposit))};
 }
 let spray;
 function wave(kind,x,y,dir,radius,power){
@@ -65,25 +78,26 @@ function wave(kind,x,y,dir,radius,power){
 }
 function burst(e){
  let k=e.kind;
- wave(k,e.x,e.y,e.dir,[0,148,207,270,395,212,406,421,472][k],[0,.31,.48,.56,.88,.42,1,.87,1][k]);
+ wave(k,e.x,e.y,e.dir,[0,148,207,270,425,212,510,473,498][k],[0,.31,.48,.56,.88,.42,1,.87,1][k]);
  let power=[0,620,980,730,1610,900,2240,1820,2680][k];windSpeed=min(1380,windSpeed+power*.32);
  flags.forEach((f,i)=>{let dx=(i?741:-741)-e.x;f.force+=Math.sign(dx)*power*2.8/(1+(dx/630)**2+((280+e.y)/660)**2)});
 }
 function petals(dt,g){
  if(dt>0){
+ if(g.t>0&&!g.result)fall(dt);
  walk-=dt;march-=dt;
  if((g.walking||g.dash)&&walk<=0){walk=g.dash?.04:.125;wave(0,g.x,g.y,g.face,g.dash?146:70,g.dash?.35:.09)}
- let rush=g.move===2&&g.timer<=.25;
+ let rush=g.move===2&&g.timer<=.41;
  if((g.chasing||rush)&&march<=0){march=rush?.042:.18;wave(0,g.bx,g.by,g.look,rush?212:114,rush?.56:.14)}
  for(let w of waves){
    let duration=w.kind===8?.19:w.kind?.15:.04,inner=w.age/duration*w.radius;
    w.age+=dt;let outer=min(1,w.age/duration)*w.radius;
-   for(let i=0;i<N;i++){
+   for(let i=0;i<min(N,23000+deposit);i++){
     let j=i*8,h=i*7,dx=points[j]-w.x,dy=points[j+1]-w.y,z=points[j+2],d2=dx*dx+dy*dy+z*z;
     if(d2<inner*inner||d2>=outer*outer)continue;
     let u=sqrt(d2)/w.radius,k=w.power*(1-u*u);if(k<.04)continue;
     let d=sqrt(dx*dx+dy*dy)||1,nx=dx/d,ny=dy/d,turn=w.dir*(w.kind===6?-1:1);
-    let crest=.5+.5*sin(5*Math.atan2(dy,dx)+u*7+w.dir),plume=w.kind&&rand()<(.035+.16*crest)*w.power;
+    let crest=.5+.5*sin(5*Math.atan2(dy,dx)+u*7+w.dir),plume=w.kind&&rand()<(.053+.20*crest)*w.power;
     let scale=k*(.57+rand()*.7)/sqrt(points[j+7]),swirl=(100+260*crest)*turn;
     speed[h]=clamp(speed[h]+scale*(nx*335-ny*swirl+(w.sweep?345:w.kind===5?-256:0)*w.dir),-880,880);
     speed[h+1]=clamp(speed[h+1]+scale*(ny*335+nx*swirl),-880,880);
@@ -99,6 +113,10 @@ function petals(dt,g){
    let drag=1/(1+dt*(.74+.0023*sqrt(vx*vx+vy*vy+vz*vz))/m);
    vx*=drag;vy*=drag;vz*=drag;
    let hang=speed[h+5]>0;speed[h+5]-=dt;
+   if(i>=23000&&points[j+2]>0&&vz<0){
+    vz=max(vz,-105-29*cos(points[j+4]));vx+=dt*(35+122*sin(points[j+4]*1.7));
+    speed[h+6]=Math.min(1,points[j+2]/520)
+   }
    vz-=dt*m*(hang?(abs(vz)<135?183:535):674);
    if(points[j+2]>1){
     vx+=dt*(52+158*sin(points[j+5]*2)-vy*turn);vy+=dt*(143*cos(points[j+4]*3)+vx*turn);
@@ -207,7 +225,9 @@ function sprite(sheet,frame,x,y,d,k,angle=0,old=-1,king=false){
  let [l,t,r,b,p]=frame;
  c.save();c.translate(x,y);c.scale(d*k,k);c.rotate(angle);
  function draw(left,top,right,bottom){c.drawImage(img[sheet],left,top,right-left,bottom-top,left-p,top-b,right-left,bottom-top)}
- if(old===4||old===5){
+ if(sheet==='Cast'&&frame===atlas.special[2][6]){
+  draw(848,t,r,554);draw(l,554,r,b)
+ }else if(old===4||old===5){
   let cut=king?596:590;
   if(old===4){draw(l,t,r,cut);draw(l,cut,king?812:807,b)}
   else{draw(king?951:916,t,r,cut);draw(l,cut,r,b)}
@@ -217,7 +237,41 @@ function sprite(sheet,frame,x,y,d,k,angle=0,old=-1,king=false){
  else draw(l,t,r,b);
  c.restore()
 }
+const light=document.createElement('canvas'),lc=light.getContext('2d');
+let lightPixels;
+function prepareLight(){
+ light.width=400;light.height=225;
+ lc.drawImage(img.Arcade,-9,-5.25,418,235.25);
+ lightPixels=new ImageData(new Uint8ClampedArray(wasm.memory.buffer,wasm.pixels(),360000),400,225);
+ lightPixels.data.set(lc.getImageData(0,0,400,225).data);
+ wasm.makeMaps()
+}
+function special(g,boss){
+ let [sheet,n,dx,up,size,dir]=g.poses[+boss];if(!sheet)return false;
+ let [x,y,k]=boss?foot(g.bx,g.by):foot(g.x,g.y);
+ let a=x+dx*dir*k,b=y+(6-up)*k,f=atlas.special[sheet-9][n];
+ sprite(['Leap','Valor','Cast'][sheet-9],f,a,b,dir,size*k);
+ if(boss&&g.move===8&&n<=1){
+  let h=a+dir*(n===0?118:158)*size*k,v=b-(n===0?251:226)*size*k;
+  c.save();c.globalCompositeOperation='lighter';
+  glow(h,v,105,94,'#ff0015');glow(h,v,59,58,'#fe0010');
+  for(let i=0;i<12;i++){let u=g.t*6+i*2.4,r=29+12*sin(i+g.t*16);line(h+cos(u)*r,v+sin(u)*r,h+cos(u+.44)*r,v+sin(u+.44)*r,'#ff3726',4)}
+  c.restore()
+ }
+ return true
+}
+function blades(g){
+ if(g.move!==13&&!(g.move===12&&g.progress>.57))return;
+ for(let i=0;i<3;i++){
+  let [x,y,k]=foot(g.move===13?g.bladeX:g.bx+g.look*40,-188+i*176);
+  glow(x,y-5,70,13,'#33212bae');
+  c.save();c.translate(x,y-86*k);c.scale(g.look*k,k);
+  glow(-30,0,127,43,'#ffa92d');glow(-23,1,105,11,'#fff0af');
+  sprite('Cast',[667,443,824,479,765],0,0,1,.84);c.restore()
+ }
+}
 function boss(g){
+ if(special(g,true))return;
  let [x,y,z]=foot(g.bx,g.by),d=g.look,k=z*1.027,u=g.progress,n=0;
  function pose(i,offset=0,raise=0,dir=d){
   let f=atlas.kingArts[i],a=x+dir*offset*k,b=y+(6-raise)*k;
@@ -238,12 +292,12 @@ function boss(g){
  if(!g.life)n=8;
  else if(g.contact&&g.recoil){
   let dist=abs(g.x-g.bx);return pose(dist<204?3:5,clamp(dist-(dist<204?165:323),-65,27),0,g.lastLook)
- }else if(g.contact||(g.move===4&&!g.stun&&u<.48)){
+ }else if(g.contact){
   if(g.lastSwing===1)n=5;
   else return pose(g.lastSwing===4?8:g.lastSwing===0?2:5,g.contact?12:12-u*26,0,g.lastLook)
  }else if(g.stun||g.move===6)n=7;
  else if(g.move===3)return pose(u<.3?6:u<.935?7:8,u<.3||u>=.935?0:-8,u<.3||u>=.935?0:8*sin(PI*(u-.3)/.635));
- else if(g.move===2){let v=min(1,(g.span-g.timer)/(g.span-.25));return pose(v<.36?3:v<.95?4:5,-21*sin(v*PI))}
+ else if(g.move===2){let v=min(1,(g.span-g.timer)/(g.span-.41));return pose(v<.36?3:v<.95?4:5,-21*sin(v*PI))}
  else if(g.move===1){
   if(g.swing===1){
     if(g.timer<.065)return pose(3,-28+34*u,6);
@@ -254,6 +308,7 @@ function boss(g){
  sprite('King',atlas.frames[1][n],x,y+10*k-(n===0?1+sin(time*3+2):0),d,k,0,n,true)
 }
 function knight(g){
+ if(special(g,false))return;
  let [x,y,z]=foot(g.x,g.y),d=g.face,n=0;
  if(!g.hp)n=8;
  else if(g.hurt)n=7;
@@ -280,7 +335,7 @@ function effects(g){
    let a=g.t-e.time,[x,y,k]=foot(e.x,e.y),id=e.kind;
    c.save();
    if(id===8&&a<.42){
-     x+=52*k*e.dir;y-=179*k;c.globalCompositeOperation='lighter';c.globalAlpha=1-a/.42;
+     x+=(e.damage?8:52)*k*e.dir;y-=(e.damage?207:179)*k;c.globalCompositeOperation='lighter';c.globalAlpha=1-a/.42;
      glow(x,y,130,130,'#ff9900');glow(x,y,150,15,'#fff9d5');
      for(let i=0;i<39;i++){
        let u=i*2.4+sin(i*17)*.22,r=18+i*53%79+a*(210+i%7*93),l=(9+i*13%57)*max(0,1-a/(.19+.033*(i%7)));
@@ -297,6 +352,17 @@ function effects(g){
        }
      }
      c.globalAlpha=min(1,(.78-a)*3);text(e.damage,x+e.dir*(29+a*51),y-94-a*107,a<.12?51:36,id===1?'#ffefbb':'#ff6e61')
+   }else if(id===6&&e.damage<0&&a<.43){
+     c.globalAlpha=1-a/.43;c.globalCompositeOperation='lighter';
+     glow(x,y,305,41,'#ffd685');
+     for(let j=0;j<25;j++){
+       let dx=sin(j*13.4)*(38+a*774),dy=(35+j%7*29)*sin(a*7.3);
+       line(x+dx,y-dy,x+dx*.92,y-dy*.85,'#ffe6a6',2)
+     }
+   }else if(id===4&&e.damage===4&&a<.31){
+     c.globalAlpha=1-a/.31;c.globalCompositeOperation='lighter';
+     x+=e.dir*123*k;y-=133*k;
+     glow(x,y,263,20,'#ffefa3');line(x-e.dir*90,y,x+e.dir*145,y-7,'#fff8eb',3)
    }else if(id===6&&a<.43){
      c.globalAlpha=1-a/.43;let r=(.61+a)*g.radius*k;
      glow(x,y,1.45*r,r*.52,'#ff3615');
@@ -321,21 +387,15 @@ function effects(g){
 }
 function painting(g){
  c.clearRect(0,0,1600,900);c.save();c.translate(g.shake*sin(time*196),g.shake*.6*cos(time*171));
+ if(g.t&&wasm.illuminate(panX,panY)){
+  lc.putImageData(lightPixels,0,0);c.drawImage(light,panX,panY,1600,900)
+ }
  for(let [x,y,r] of [[g.x,g.y,99],[g.bx,g.by,145]]){
   let [a,b,k]=foot(x,y);glow(a,b-6,r*k*1.48,r*k*.35,'#140d19ed');glow(a,b-5,r*k,r*k*.16,'#150d1ae5')
  }
- if(g.by<=g.y){boss(g);knight(g)}else{knight(g);boss(g)}
- effects(g);c.restore();
+ if(g.move===9){knight(g);boss(g)}else if(g.by<=g.y){boss(g);knight(g)}else{knight(g);boss(g)}
+ blades(g);effects(g);c.restore();
  c.drawImage(img.Lilies,-55+sin(time*.8)*7+panX*1.86,84+cos(time)*3+panY*1.4,1710,962);
- for(let i=0;i<44;i++){
-   let depth=.22+.78*(i%9/8)**2;
-   let x=(751*i+173+time*(43+depth*134)+23*sin(time*1.55+i)+36*sin(time*.76+i))%1920-160;
-   let y=(263*i+71+time*(32+depth*59))%1220-160+47*cos(time*1.9+i*7.4);
-   x+=panX*(1+depth*3)+draft*depth*sin((x-800)*.002);y-=draft*depth*(1.1+.42*cos(i));
-   let w=10+depth*depth*65,h=w*(.32+.66*abs(sin(time*2.4+i*7.9)));
-   c.save();c.translate(x,y);c.rotate(i+time*1.12+sin(time*1.97+i));c.globalAlpha=x>350&&x<1250&&y>310&&y<750?.33:.82;
-   c.drawImage(img.Petals,962,767,121,125,-w/2,-h/2,w,h);c.restore()
- }
  hud(g)
 }
 function hud(g){
@@ -354,19 +414,23 @@ function hud(g){
  rect(66,96,366,11,dark);rect(68,98,g.stamina*3.62,7,g.stamina<28?'#f69154':'#b4db73');
  text(g.rage?'II   격노':'I   봉인',888,46,21,gold,'left');text('몰락한 왕   ·   모르칸',1532,43,27,light,'right');
  text('은방울꽃 회랑',659,42,24);line(538,68,780,68,gold,1);gem(659,68,6);
- if(g.endure>0&&!g.result){
-  rect(664,187,272,50,dark);text(touch?'패링 성공    공격으로 반격':'패링 성공    J  반격',800,212,22);
-  rect(664,237,272*g.endure/.97,3,gold)
- }
+ rect(887,96,644,13,dark);rect(889,98,640*g.posture/100,9,g.move===6?'#ffefaa':'#f4b643');
+ for(let i=1;i<5;i++)rect(889+128*i,98,2,9,dark);
+ text('체간',875,103,16,gold,'right');
+ if(g.move===6&&!g.result){
+  rect(630,166,340,51,dark);text(g.canFinish?(activePad?'그로기    RB  일격':touch?'그로기    공격으로 일격':'그로기    J  일격'):'그로기    가까이 다가가기',800,191,23);
+  rect(630,216,340*g.timer/3.15,3,gold);
+ }else if(g.perfect>0)text('저스트 회피   ·   강공격',800,190,25,'#abffff');
+ if(touch)$('keys').lastElementChild.textContent=g.canFinish?'일격':'공격';
  if(!ready){
   let grad=c.createLinearGradient(0,668,0,900);grad.addColorStop(0,'#07101700');grad.addColorStop(1,'#071017e8');rect(0,668,1600,232,grad);
   rect(632,735,336,63,dark);c.strokeStyle=gold;c.lineWidth=1.7;c.strokeRect(636,739,328,55);
-  text(touch?'터치하여 시작':'전투 시작   ↵',800,767,26);gem(622,766,6);gem(978,766,6);
-  text('검격은 타마다 패링',670,705,22);text('붉은 칼날은 구르기',930,705,22,'#ffb4a5')
+  text(activePad?'START   전투 시작':touch?'터치하여 시작':'전투 시작   ↵',800,767,26);gem(622,766,6);gem(978,766,6);
+  text('검격은 타마다 패링',670,705,22);text('붉은 빛은 구르기',930,705,22,'#ffb4a5')
  }
- if(!touch){
+ if(!touch||activePad){
   let x=233;
-  for(let [key,action,w,cd,lock] of [['WASD / ↑↓←→','이동',260],['J',g.endure?'반격':'공격',150],['K','패링',155,g.guard,.55],['Space / Shift','구르기',250,g.cooldown,.46],['P','일시정지',168],['R','재시작',149]]){
+  for(let [key,action,w,cd,lock] of [[activePad?'L / D-pad':'WASD / ↑↓←→','이동',260],[activePad?'RB / X':'J',g.canFinish?'일격':'공격',150],[activePad?'LB':'K','패링',155,g.guard,.55],[activePad?'A / B':'Space / Shift','구르기',250,g.cooldown,.46],[activePad?'Start':'P','일시정지',168],[activePad?'Back':'R','재시작',149]]){
     rect(x,834,w-7,42,dark);rect(x,874,(w-7)*(cd?1-cd/lock:1),2,cd?'#5edecd':gold);
     text(key,x+15,854,19,gold,'left');text(cd?cd.toFixed(1):action,x+w-21,854,19,light,'right');x+=w
   }
@@ -375,19 +439,19 @@ function hud(g){
   rect(0,0,1600,900,'#07102177');rect(0,330,1600,236,'#0f1822db');
   for(let y of [330,566]){line(270,y,1330,y,gold);gem(800,y,8)}
   text(paused?'일시정지':g.result>0?'회랑의 해방':'쓰러졌습니다',800,411,52);
-  text(paused?'화면을 눌러 계속하기':'패링 '+g.parries+'회     ·     '+(touch?'터치로 다시 도전':'R  다시 도전'),800,493,24,gold)
+  text(paused?(activePad?'START  계속하기':'화면을 눌러 계속하기'):'패링 '+g.parries+'회     ·     '+(activePad?'A  다시 도전':touch?'터치로 다시 도전':'R  다시 도전'),800,493,24,gold)
  }
 }
 
 const touch=matchMedia('(any-pointer:coarse)').matches,scene=$('scene'),held=new Set();
 let wasm,g,fx=[],ready=false,paused=false,muted=false,actions=0,stickX=0,stickY=0,stick=null;
 let music,audio,gain,buffers=[],last=0,carry=0;
-const fields='x y bx by face look hp life result parries t dash cooldown grace hurt stun atk duration guard freeze shake flash timer span stride march trail red stamina endure walking chasing strong rage recoil contact swing lastSwing lastLook move chain rx ry progress impact beat blows radius'.split(' ');
+const fields='x y bx by face look hp life result parries t dash cooldown grace hurt stun atk duration guard freeze shake flash timer span stride march trail red stamina posture walking chasing strong rage recoil contact swing lastSwing lastLook move chain rx ry progress impact beat blows radius overhead perfect bladeX canFinish execs autoGuard'.split(' ');
 function bytes(b64){return Uint8Array.from(atob(b64),v=>v.charCodeAt(0))}
 function sound(id){
  if(!audio||!buffers[id]||muted&&id!==6)return;
  const s=audio.createBufferSource(),v=audio.createGain();s.buffer=buffers[id];
- v.gain.value=id===6?.47:id>=7?.92:.63;s.loop=id===6;
+ v.gain.value=id===6?.47:id>=7&&id<10?.92:.63;s.loop=id===6;
  s.connect(v);v.connect(gain);s.start();return s
 }
 function audioOn(){
@@ -396,6 +460,7 @@ function audioOn(){
 function sync(){
  const ptr=wasm.snapshot(),view=new Float32Array(wasm.memory.buffer,ptr,1024);
  g={};let i=0;for(let f of fields)g[f]=view[i++];
+ g.poses=[view.slice(i,i+6),view.slice(i+6,i+12)];i+=12;
  let cues=view[i++];while(cues-->0)sound(view[i++]);
  let count=view[i++];while(count-->0){
    let e={kind:view[i++],x:view[i++],y:view[i++],damage:view[i++],time:view[i++],dir:view[i++]};
@@ -429,7 +494,7 @@ function input(){
  const keys={KeyJ:1,KeyZ:1,KeyK:2,KeyX:2,Space:4,KeyL:4,ShiftLeft:4,ShiftRight:4};
  const move=['KeyA','KeyD','KeyS','KeyW','ArrowRight','ArrowLeft','ArrowDown','ArrowUp'];
  window.addEventListener('keydown',e=>{
-  let k=e.code;
+  activePad=false;let k=e.code;
   if(e.ctrlKey||e.altKey||e.metaKey||(!move.includes(k)&&!keys[k]&&!['KeyP','KeyR','KeyM','KeyF','Enter','Escape'].includes(k)))return;
   e.preventDefault();if(e.repeat)return;
   if(k==='KeyP'||k==='Escape')pause();
@@ -445,6 +510,7 @@ function input(){
  scene.oncontextmenu=e=>e.preventDefault();
  $('full').onclick=fullscreen;$('sound').onclick=toggle;$('pause').onclick=pause;$('reset').onclick=reset;
  scene.onpointerdown=e=>{
+  if(audio&&audio.state==='suspended'&&!paused)audioOn();
   if(e.target.closest('nav, #pad, #keys'))return;
   if(paused)return pause();
   if(g.result)return reset();
@@ -464,14 +530,35 @@ function input(){
  };
  pad.onlostpointercapture=()=>{stick=null;stickX=stickY=0;pad.firstElementChild.style.transform=''}
 }
+let activePad=false,padX=0,padY=0,previousButtons=0;
+function controller(){
+ let pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p&&p.connected);
+ padX=padY=0;
+ if(!pad){previousButtons=0;activePad=false;return}
+ if(document.hidden||!document.hasFocus()){previousButtons=0;return}
+ let buttons=0;pad.buttons.forEach((b,i)=>{if(b.pressed||b.value>.55)buttons|=1<<i});
+ const held=i=>!!(buttons&(1<<i)),edge=i=>held(i)&&!(previousButtons&(1<<i));
+ const axis=i=>abs(pad.axes[i]||0)>.34?Math.sign(pad.axes[i]):0;
+ padX=Number(held(15))-Number(held(14))||axis(0);
+ padY=Number(held(13))-Number(held(12))||axis(1);
+ if(buttons||padX||padY)activePad=true;
+ if(edge(8)||(g.result&&edge(0)))reset();
+ else if(edge(9)){if(!ready)start();else pause()}
+ else if(!paused&&!g.result){
+   let mask=(edge(2)||edge(5)?1:0)|(edge(4)||edge(6)?2:0)|(edge(0)||edge(1)?4:0);
+   if(mask||padX||padY)action(mask)
+ }
+ previousButtons=buttons
+}
 function frame(now){
+ controller();
  let dt=clamp((now-last)/1000,0,.067);last=now;
  if(!paused){
   time+=dt;
   if(ready){
     carry+=dt;
     const key=(a,b)=>Number(held.has(a)||held.has(b));
-    let x=stickX||key('KeyD','ArrowRight')-key('KeyA','ArrowLeft'),y=stickY||key('KeyS','ArrowDown')-key('KeyW','ArrowUp');
+    let x=padX||stickX||key('KeyD','ArrowRight')-key('KeyA','ArrowLeft'),y=padY||stickY||key('KeyS','ArrowDown')-key('KeyW','ArrowUp');
     while(carry>=1/120){wasm.step(x,y,actions);actions=0;carry-=1/120}
     sync()
   }
@@ -481,7 +568,7 @@ function frame(now){
 }
 async function boot(){
  const mod=await WebAssembly.instantiate(bytes(binary));wasm=mod.instance.exports;
- if(wasm.trials()!==24)throw Error('전투 판정 테스트 실패');
+ if(wasm.trials()!==43)throw Error('전투 판정 테스트 실패');
  await Promise.all(Object.entries(pictures).map(async([name,src])=>{
   let pic=img[name]=new Image();pic.src='data:image/png;base64,'+src;await pic.decode()
  }));
@@ -490,7 +577,7 @@ async function boot(){
    let limit=audio.createDynamicsCompressor();limit.threshold.value=-5;limit.ratio.value=6;gain.connect(limit);limit.connect(audio.destination);
    buffers=await Promise.all(audioData.map(b=>audio.decodeAudioData(bytes(b).buffer)))
  }catch(err){console.warn(err);$('sound').textContent='음소거';audio=null}
- spray=petalRenderer();reset();input();$('loading').remove();requestAnimationFrame(frame)
+ prepareLight();spray=petalRenderer();reset();input();$('loading').remove();requestAnimationFrame(frame)
 }
 boot().catch(err=>{$('loading').textContent='실행 오류 · '+err.message;console.error(err)});
 
