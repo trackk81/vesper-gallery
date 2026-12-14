@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>은방울꽃 회랑 · VESPER</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow:hidden;background:#0a1015;color:#f8edcf;font:16px "Malgun Gothic",sans-serif;display:grid;place-items:center;height:100vh;height:100dvh}
+main{position:relative;width:min(100vw,177.7778vh);width:min(100vw,177.7778dvh);aspect-ratio:16/9;overflow:hidden;container-type:inline-size;background:#111d22;box-shadow:0 0 10vw #263133}
+canvas,#loading{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#petals{left:-1.875%;width:103.75%}
+main:not(.play){cursor:pointer}
+#loading{display:grid;place-content:center;text-align:center;letter-spacing:.2em;font-size:3cqw;background:#111d22}
+#loading span{color:#caaa73;font-size:1.15cqw;margin-top:2em}
+nav{position:absolute;display:flex;gap:.45cqw;right:3.6%;top:12.5%}
+button{background:#0a121ad6;color:#fff5dd;border:1px solid #dac18d8a;min-width:3.1cqw;height:2.65cqw;font: bold 1.24cqw "Malgun Gothic",sans-serif;cursor:pointer;border-radius:4px;padding:0 .78cqw}
+button:hover,button:active,.held{color:#fff;background:#266c68;border-color:#f2ddaa}
+#pad,#keys,aside{display:none}
+@media(pointer:coarse),(any-pointer:coarse){
+nav{top:11%}button{height:5cqw;min-width:5cqw;font-size:2cqw}
+.play #pad,.play #keys{display:flex;position:absolute;align-items:center;justify-content:center}
+#keys{right:3%;bottom:4%;gap:1.2cqw}
+#keys button{width:9cqw;height:9cqw;border-radius:100%;background:#0a161ec9;font-size:2cqw;border:2px solid #dac18d}
+#keys .held{background:#168076}
+#pad{width:16cqw;height:16cqw;border-radius:100%;border:1px solid #ffebc199;left:5%;bottom:3%;background:#111c2580}
+#pad i{width:45%;height:45%;background:#faeacc9c;border-radius:100%;border:1px solid ivory;pointer-events:none}
+}
+@media(pointer:coarse) and (orientation:portrait){aside{display:block;position:fixed;bottom:14%;font-size:4vw;color:#dfcda6}}
+</style>
+<main id="scene">
+<canvas id="hall" width="1600" height="900"></canvas><canvas id="petals" width="1660" height="900"></canvas><canvas id="front" width="1600" height="900"></canvas>
+<nav><button id="reset" aria-label="다시 시작" title="다시 시작 (R)">↻</button><button id="pause" title="일시정지 (P)">Ⅱ</button><button id="sound" title="소리 (M)">소리 켬</button><button id="full" title="전체 화면 (F)">⛶</button></nav>
+<div id="pad"><i></i></div><div id="keys"><button data-action="4">구르기</button><button data-action="2">패링</button><button data-action="1">공격</button></div>
+<div id="loading">은방울꽃 회랑<span>전투 준비 중</span></div>
+</main><aside>가로 화면으로 돌려 플레이하세요</aside>
+<script defer src="./core.js"></script>
+<script defer src="./02_clouds_upper_slow.js"></script>
+<script defer src="./06_clouds_fg_mist.js"></script>
+<script defer src="./Arcade.js"></script>
+<script defer src="./Drapery.js"></script>
+<script defer src="./King.js"></script>
+<script defer src="./KingArts.js"></script>
+<script defer src="./Knight.js"></script>
+<script defer src="./Lilies.js"></script>
+<script defer src="./Parry.js"></script>
+<script defer src="./Petals.js"></script>
+<script defer src="./Roll.js"></script>
+<script defer src="./Run.js"></script>
+<script defer src="./Vista.js"></script>
+<script defer src="./audio.js"></script>
+<script defer src="./game.js"></script>
+</html>
