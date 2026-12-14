@@ -11,6 +11,8 @@ main{position:relative;width:min(100vw,177.7778vh);width:min(100vw,177.7778dvh);
 main:not(.play){cursor:pointer}
 #loading{display:grid;place-content:center;text-align:center;letter-spacing:.2em;font-size:3cqw;background:#111d22}
 #loading span{color:#caaa73;font-size:1.15cqw;margin-top:2em}
+#mash{position:absolute;left:50%;top:17%;width:12%;height:7.3%;font-size:1.7cqw;background:#100e0bed;border:2px solid #ffbe60;color:#fff1c6;box-shadow:0 0 1cqw #ff7f2455}
+#mash:active{background:#843009}
 nav{position:absolute;display:flex;gap:.45cqw;right:3.6%;top:12.5%}
 button{background:#0a121ad6;color:#fff5dd;border:1px solid #dac18d8a;min-width:3.1cqw;height:2.65cqw;font: bold 1.24cqw "Malgun Gothic",sans-serif;cursor:pointer;border-radius:4px;padding:0 .78cqw}
 button:hover,button:active,.held{color:#fff;background:#266c68;border-color:#f2ddaa}
@@ -28,16 +30,17 @@ nav{top:11%}button{height:5cqw;min-width:5cqw;font-size:2cqw}
 </style>
 <main id="scene">
 <div id="world"><canvas id="hall" width="1600" height="900"></canvas><canvas id="petals" width="1660" height="900"></canvas><canvas id="front" width="1600" height="900"></canvas></div><canvas id="ui" width="1600" height="900"></canvas>
-<nav><button id="reset" aria-label="다시 시작" title="다시 시작 (R)">↻</button><button id="pause" title="일시정지 (P)">Ⅱ</button><button id="sound" title="소리 (M)">소리 켬</button><button id="full" title="전체 화면 (F)">⛶</button></nav>
+<button hidden id="mash" data-action="2">연타</button><nav><button id="reset" aria-label="다시 시작" title="다시 시작 (R)">↻</button><button id="pause" title="일시정지 (P)">Ⅱ</button><button id="sound" title="소리 (M)">소리 켬</button><button id="full" title="전체 화면 (F)">⛶</button></nav>
 <div id="pad"><i></i></div><div id="keys"><button data-action="4">구르기</button><button data-action="2">패링</button><button data-action="1">공격</button></div>
 <div id="loading">은방울꽃 회랑<span>전투 준비 중</span></div>
 </main><aside>가로 화면으로 돌려 플레이하세요</aside>
-<script defer src="./core.js?v=089ad0964a"></script>
+<script defer src="./core.js?v=bc857704f6"></script>
 <script defer src="./02_clouds_upper_slow.js?v=09b7cc291b"></script>
 <script defer src="./06_clouds_fg_mist.js?v=729ac6466e"></script>
 <script defer src="./Arcade.js?v=f1e60ff4ea"></script>
 <script defer src="./Cast.js?v=c261dd4491"></script>
 <script defer src="./Drapery.js?v=e41b493062"></script>
+<script defer src="./Flame.js?v=fbb9faaa20"></script>
 <script defer src="./King.js?v=b397c8e780"></script>
 <script defer src="./KingArts.js?v=9426d5c26b"></script>
 <script defer src="./Knight.js?v=ef7f38f8f3"></script>
@@ -45,11 +48,12 @@ nav{top:11%}button{height:5cqw;min-width:5cqw;font-size:2cqw}
 <script defer src="./Lilies.js?v=b3edf3000e"></script>
 <script defer src="./Parry.js?v=e1b94d6f9f"></script>
 <script defer src="./Petals.js?v=304f42268b"></script>
+<script defer src="./Regent.js?v=8d6d3429fb"></script>
 <script defer src="./Roll.js?v=9251504715"></script>
 <script defer src="./Run.js?v=e0bce4bdc9"></script>
 <script defer src="./Somersault.js?v=4cdcfd9f83"></script>
 <script defer src="./Valor.js?v=5f6bbc0ffb"></script>
 <script defer src="./Vista.js?v=ecb0cbdb15"></script>
-<script defer src="./audio.js?v=0c116b13f6"></script>
-<script defer src="./game.js?v=35383232e2"></script>
+<script defer src="./audio.js?v=b8e7f4c21a"></script>
+<script defer src="./game.js?v=a66164c695"></script>
 </html>
