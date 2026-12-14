@@ -370,12 +370,12 @@ function special(g,boss){
  return true
 }
 function blades(g){
- if(g.move!==13&&!(g.move===12&&g.progress>.57))return;
- for(let i=0;i<3;i++){
-  let [x,y,k]=foot(g.move===13?g.bladeX:g.bx+g.look*40,-188+i*176);
-  glow(x,y-5,70,13,'#33212bae');
-  c.save();c.translate(x,y-86*k);c.scale(g.look*k,k);
-  glow(-30,0,127,43,'#ffa92d');glow(-23,1,105,11,'#fff0af');
+ for(let [a,b,dx,dy] of g.blades){
+  const [x,y,k]=foot(a,b),[x2,y2]=foot(a+8*dx,b+8*dy);
+  const d=dx<0?-1:1;
+  glow(x,y,66,12,'#33212bae');
+  c.save();c.translate(x,y-86*k);c.scale(d*k,k);c.rotate(Math.atan2(y2-y,abs(x2-x)));
+  glow(-35,0,141,32,'#ffa92d');glow(-35,0,114,8,'#fff0af');
   sprite('Cast',[667,443,824,479,765],0,0,1,.84);c.restore()
  }
 }
@@ -634,12 +634,6 @@ function cinders(g,front){
 }
 function painting(g){
  let z=g.zoom;
- let mash=$('mash');
- mash.hidden=paused||g.move!==16||!!g.result;
- if(!mash.hidden){
-   mash.textContent=activePad?'LB  연타':touch?'연타':'K  연타';
-   mash.style.transform='translateX(-50%) scale('+(1+g.pressure*.48)+')'
- }
  $('world').style.transform=z===1?'none':'translate('+((800-(800+g.camX)*z)/16)+'%,'+((450-(450+g.camY)*z)/9)+'%) scale('+z+')';
  c.clearRect(0,0,1600,900);c.save();c.translate(g.shake*sin(time*196),g.shake*.6*cos(time*171));
  if(g.t&&wasm.illuminate(panX,panY)){
@@ -706,7 +700,7 @@ function hud(g){
 const touch=matchMedia('(any-pointer:coarse)').matches,scene=$('scene'),held=new Set();
 let wasm,g,fx=[],ready=false,paused=false,muted=false,actions=0,stickX=0,stickY=0,stick=null;
 let music,fury,scoreBus,orchestral=false,audio,gain,buffers=[],last=0,carry=0;
-const fields='x y bx by face look hp life result parries t dash cooldown grace hurt stun atk duration guard freeze shake flash timer span stride march trail red stamina posture walking chasing strong rage recoil contact swing lastSwing lastLook move chain rx ry progress impact beat blows radius overhead perfect bladeX canFinish execs autoGuard taps zoom camX camY pressure rushTail burnAge burnDir focus rate poseX poseY'.split(' ');
+const fields='x y bx by face look hp life result parries t dash cooldown grace hurt stun atk duration guard freeze shake flash timer span stride march trail red stamina posture walking chasing strong rage recoil contact swing lastSwing lastLook move chain rx ry progress impact beat blows radius overhead perfect thrown canFinish execs autoGuard zoom camX camY rushTail burnAge burnDir focus rate poseX poseY'.split(' ');
 function bytes(b64){return Uint8Array.from(atob(b64),v=>v.charCodeAt(0))}
 function sound(id,when=0){
  if(!audio||!buffers[id]||muted&&id!==6&&id!==14)return;
@@ -722,6 +716,8 @@ function sync(){
  const ptr=wasm.snapshot(),view=new Float32Array(wasm.memory.buffer,ptr,2048);
  g={};let i=0;for(let f of fields)g[f]=view[i++];
  g.poses=[view.slice(i,i+7),view.slice(i+7,i+14)];i+=14;
+ g.blades=[];
+ for(let j=0;j<3;j++,i+=5)if(view[i])g.blades.push(view.slice(i+1,i+5));
  if(fury&&orchestral!==Boolean(g.rage&&!g.result)){
   orchestral=Boolean(g.rage&&!g.result);
   fury.cancelScheduledValues(audio.currentTime);
@@ -786,7 +782,7 @@ function input(){
  $('full').onclick=fullscreen;$('sound').onclick=toggle;$('pause').onclick=pause;$('reset').onclick=reset;
  scene.onpointerdown=e=>{
   if(audio&&audio.state==='suspended'&&!paused)audioOn();
-  if(e.target.closest('nav, #pad, #keys, #mash'))return;
+  if(e.target.closest('nav, #pad, #keys'))return;
   if(paused)return pause();
   if(g.result)return reset();
   if(!ready)return start();
@@ -844,7 +840,7 @@ function frame(now){
 }
 async function boot(){
  const mod=await WebAssembly.instantiate(bytes(binary));wasm=mod.instance.exports;
- if(wasm.trials()!==74)throw Error('전투 판정 테스트 실패');
+ if(wasm.trials()!==98)throw Error('전투 판정 테스트 실패');
  await Promise.all(Object.entries(pictures).map(async([name,src])=>{
   let pic=img[name]=new Image();pic.src='data:image/png;base64,'+src;await pic.decode()
  }));
