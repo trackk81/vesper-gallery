@@ -527,24 +527,11 @@ function effects(g){
      x+=e.dir*118*k;y-=144*k;
      glow(x,y,47,30,'#ff760ada');glow(x,y,34,4,'#ffeeb8')
    }else if(id===4&&(e.damage===6||e.damage===4)&&a<.405){
-     let cut=e.damage===6,stop=cut?.15:.10,sec=a+stop-min(stop,g.freeze);
+     let cut=e.damage===6,sec=cut?a:a+.10-min(.10,g.freeze);
      let fade=t=>{let u=clamp(sec/t,0,1);return 1-u*u*(3-2*u)};
      let f=fade(.51),core=fade(.235);
      c.translate(x+e.dir*(cut?128:114)*k,y-(cut?196:154)*k);c.scale(e.dir*k,k);
      c.globalAlpha=.73*f;glow(0,0,209,146,cut?'#10afbf':'#f36d22');
-     if(cut){
-       c.save();c.globalCompositeOperation='lighter';
-       for(let [left,right,color,alpha] of [[-40,13,'#0fbbdb',.16],[-18,7,'#3cddea',.32],[-6,3,'#7affff',.79],[-2,1,'#ffffff',1]]){
-         c.beginPath();
-         for(let j=0;j<=97;j++){
-           let u=(j<=48?j:97-j)/48,v=-.61+2.28*u+sec*.65;
-           let w=sin(PI*u)*(j<=48?left:right);
-           c.lineTo(-84+(138+sec*79+w)*cos(v),45-(215+w)*sin(v))
-         }
-         c.closePath();c.globalAlpha=f*alpha;c.fillStyle=color;c.fill()
-       }
-       c.restore();
-     }
      c.globalAlpha=f;
      for(let j=0;j<(cut?64:36);j++){
        let theta=sin(j*2.375)*.89+(j%4===0?PI:0)+(cut?-1.18:0);
@@ -674,7 +661,7 @@ function painting(g){
  }
  if(g.move===14){
    let ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v)};
-   c.globalAlpha=ease(g.progress/.126)*(1-ease((g.progress-.46)/.15))*(.33+.22*g.freeze/.15);
+   c.globalAlpha=ease(g.progress/.126)*(1-ease((g.progress-.46)/.15))*(.33+.22*min(1,g.freeze/.15));
    rect(0,0,1600,900,'#081329');c.globalAlpha=1
  }
  for(let [x,y,r] of [[g.poseX,g.poseY,99],[g.bx,g.by,145]]){
@@ -880,7 +867,7 @@ function frame(now){
 }
 async function boot(){
  const mod=await WebAssembly.instantiate(bytes(binary));wasm=mod.instance.exports;
- if(wasm.trials()!==115)throw Error('전투 판정 테스트 실패');
+ if(wasm.trials()!==118)throw Error('전투 판정 테스트 실패');
  await Promise.all(Object.entries(pictures).map(async([name,src])=>{
   let pic=img[name]=new Image();pic.src='data:image/png;base64,'+src;await pic.decode();
   if(name==='Resolve'){
