@@ -573,7 +573,7 @@ function effects(g){
 }
 const fireColors=new Map();
 function inferno(g,front){
- if(!g.focus&&g.move!==2&&!g.rushTail&&g.burnAge>=4)return;
+ if(g.move!==18&&!g.focus&&g.move!==2&&!g.rushTail&&g.burnAge>=4)return;
  const commands=new Float32Array(wasm.memory.buffer,wasm.inferno(front),1+9*3072);
  c.save();
  for(let i=1;i<1+commands[0]*9;i+=9){
@@ -587,6 +587,10 @@ function inferno(g,front){
     if(!a)glow(x,y,w*.5,h*.5,color);
     else {c.save();c.translate(x,y);c.rotate(a);glow(0,0,w*.5,h*.5,color);c.restore()}
     continue
+  }
+  if(kind===7){
+    c.save();c.beginPath();c.arc(x,y,w,0,2*PI);c.clip();
+    c.drawImage(img.EmberHall,panX-36,panY-21,1672,941);c.restore();continue
   }
   if(kind===6){
     let [l,t,r,b,pivot]=cell?atlas.special[1][8]:atlas.frames[0][0];
@@ -677,9 +681,19 @@ function painting(g){
  inferno(g,0);cinders(g,false);
  if(g.move===9){knight(g);boss(g)}else if(g.by<=g.y){boss(g);knight(g)}else{knight(g);boss(g)}
  inferno(g,1);cinders(g,true);blades(g);effects(g);c.restore();
- c.drawImage(img.Lilies,-55+sin(time*.8)*7+panX*1.86,84+cos(time)*3+panY*1.4,1710,962);
+ if(g.move!==18||g.span-g.timer<1.46)c.drawImage(img.Lilies,-55+sin(time*.8)*7+panX*1.86,84+cos(time)*3+panY*1.4,1710,962);
  c=interfaceLayer;c.clearRect(0,0,1600,900);
- if(g.move===14&&!paused){
+ if(g.move===18&&!paused){
+   let age=g.span-g.timer,band=49*clamp(age/.5,0,1),show=clamp((age-2.45)/.81,0,1);
+   rect(0,0,1600,band,'black');rect(0,900-band,1600,band,'black');
+   c.save();c.globalAlpha=show;
+   for(let d of [-1,1]){
+     line(800+d*122,128,800+d*(122+136*show),128,'#ffd191',1.6);
+     c.save();c.translate(800+d*122,128);c.rotate(PI/4);rect(-4,-4,8,8,'#ffd191');c.restore()
+   }
+   text('II   불타는 왕',800,128,42,'#ffe5bc');c.restore();
+   if(g.result)text(activePad?'A    처음부터':touch?'터치해서 처음부터':'R    처음부터',800,875,21,'#efd3ad')
+ }else if(g.move===14&&!paused){
    let band=54*(z-1);rect(0,0,1600,band,'black');rect(0,900-band,1600,band,'black')
  }else hud(g);
  c=frontLayer
@@ -698,7 +712,7 @@ function hud(g){
  bar(68,362,g.hp/g.playerMax,g.red/g.playerMax,'#26a399',5);bar(889,640,g.life/g.bossMax,g.trail/g.bossMax,g.rage?'#e23825':'#ac2836',10);
  text('이셀   /   ISEL',66,43,26,light,'left');text(g.hp+'  /  '+g.playerMax,430,47,21,light,'right');
  rect(66,96,366,11,dark);rect(68,98,g.stamina*3.62,7,g.stamina<28?'#f69154':'#b4db73');
- text(g.rage?'II   격노':'I   봉인',888,46,21,gold,'left');text('몰락한 왕   ·   모르칸',1532,43,27,light,'right');
+ text(g.rage?'I   격노':'I   봉인',888,46,21,gold,'left');text('몰락한 왕   ·   모르칸',1532,43,27,light,'right');
  text('은방울꽃 회랑',659,42,24);line(538,68,780,68,gold,1);gem(659,68,6);
  rect(887,96,644,13,dark);rect(889,98,640*g.posture/100,9,g.move===6?'#ffefaa':'#f4b643');
  for(let i=1;i<5;i++)rect(889+128*i,98,2,9,dark);
@@ -711,7 +725,7 @@ function hud(g){
  if(!ready){
   let grad=c.createLinearGradient(0,668,0,900);grad.addColorStop(0,'#07101700');grad.addColorStop(1,'#071017e8');rect(0,668,1600,232,grad);
   rect(632,735,336,63,dark);c.strokeStyle=gold;c.lineWidth=1.7;c.strokeRect(636,739,328,55);
-  text(activePad?'START   전투 시작':touch?'터치하여 시작':'전투 시작   ↵',800,767,26);gem(622,766,6);gem(978,766,6);
+  text(preview?'엔딩 미리보기   ▶':activePad?'START   전투 시작':touch?'터치하여 시작':'전투 시작   ↵',800,767,26);gem(622,766,6);gem(978,766,6);
   text('검격은 타마다 패링',670,705,22);text('붉은 빛은 구르기',930,705,22,'#ffb4a5')
  }
  if(!touch||activePad){
@@ -780,9 +794,14 @@ function clearInput(){
 }
 function reset(){
  clearInput();wasm.reset();resetStage();fx=[];sync();ready=paused=false;carry=0;
- $('pause').textContent='Ⅱ';scene.classList.remove('play');last=performance.now()
+ $('pause').textContent='Ⅱ';scene.classList.remove('play','ending');last=performance.now()
 }
-function start(){audioOn();ready=true;scene.classList.add('play')}
+let preview=new URLSearchParams(location.search).get('ending')==='1';
+function start(){
+ audioOn();
+ if(preview){preview=false;wasm.previewEnding();sync()}
+ ready=true;scene.classList.add('play')
+}
 function pause(){
  if(!ready||g.result)return;
  paused=!paused;clearInput();$('pause').textContent=paused?'▶':'Ⅱ';
@@ -868,13 +887,14 @@ function frame(now){
     while(carry>=1/120){wasm.step(x,y,actions);actions=0;carry-=1/120}
     sync()
   }
+  scene.classList.toggle('ending',g.move===18);
   scenery(sceneDt,g)
  }
  painting(g);requestAnimationFrame(frame)
 }
 async function boot(){
  const mod=await WebAssembly.instantiate(bytes(binary));wasm=mod.instance.exports;
- if(wasm.trials()!==126)throw Error('전투 판정 테스트 실패');
+ if(wasm.trials()!==130)throw Error('전투 판정 테스트 실패');
  await Promise.all(Object.entries(pictures).map(async([name,src])=>{
   let pic=img[name]=new Image();pic.src='data:image/png;base64,'+src;await pic.decode();
   if(name==='Resolve'){
