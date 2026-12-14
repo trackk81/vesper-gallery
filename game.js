@@ -6,7 +6,12 @@ const {sin,cos,sqrt,abs,min,max,exp,PI}=Math,clamp=(x,a,b)=>max(a,min(b,x)), sca
 function foot(x,y){let k=scale(y);return [800+x*k,450+(250+.208*y)*k,k]}
 let panX=0,panY=0,time=0,draft=0,windSpeed=0;
 const bed=$('petals'),N=24400,points=new Float32Array(N*8),speed=new Float32Array(N*7);
-const ember=new Float32Array(N),caught=new Uint8Array(N);
+const ember=new Float32Array(N).fill(-1),caught=new Uint8Array(N),petalRadius=new Float32Array(N);
+// Keep a single visible copy of a lifted petal, depth sorted around the actors.
+function liftPetal(i){
+ if(points[i*8+3])petalRadius[i]=points[i*8+3];
+ points[i*8+3]=0;active.add(i)
+}
 let waves=[],active=new Set(),walk=0,march=0,seed=51234,needsDraw=true;
 function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 let deposit=0,rain=0,sprayStart=-1;
@@ -15,14 +20,14 @@ function fall(dt){
  while(rain>=1){
    rain--;
    const i=23000+(deposit++%1400),j=i*8,h=i*7;
-   ember[i]=0;const y=42+rand()*988;
-   points.set([rand()*1710-892,y,612+y*.36,8+rand()*9,rand()*6.28,.45,rand()*.8,.65+rand()*.36],j);
+   ember[i]=-1;const y=42+rand()*988;
+   points.set([rand()*1710-892,y,612+y*.36,6+rand()*4,rand()*6.28,.45,rand()*.8,.65+rand()*.36],j);
    speed.set([28+rand()*68,rand()*58-29,-90,rand()*6+2,rand()*1.2,0,0],h);
    active.add(i)
  }
 }
 function seedBed(){
- caught.fill(0);ember.fill(0);sprayStart=-1;deposit=0;rain=0;points.fill(0);
+ caught.fill(0);ember.fill(-1);petalRadius.fill(0);sprayStart=-1;deposit=0;rain=0;points.fill(0);
  seed=51234;active.clear();waves=[];speed.fill(0);walk=march=0;needsDraw=true;
  for(let i=0;i<23000;i++){
   let x=(rand()-.5)*1690,y=11+rand()*1022;
@@ -47,7 +52,8 @@ function petalRenderer(){
  void main(){
  vec2 xy=vec2(p.x,111.+p.y*.342-p.z*.94);
  gl_Position=vec4(xy.x/830.,-xy.y/450.,0.,1.);
- gl_PointSize=2.5*p.w*(gl_VertexID<23000?1.:1.+min(1.9,p.z*.0037));
+ if(p.w<=0.)gl_Position.x=3.;
+ gl_PointSize=2.5*p.w*(gl_VertexID<23000?1.:1.+min(.14,p.z*.0003));
  rot=vec4(cos(attr.x),sin(attr.x),.345+abs(sin(attr.y))*.63,attr.z);
  part=gl_VertexID%3;
  }`],[gl.FRAGMENT_SHADER,`#version 300 es
@@ -85,6 +91,7 @@ function burst(e){
    sprayStart=deposit;
    for(let n=0;n<104;n++){
      let i=23000+(deposit++%1400),a=n*2.4,r=350+630*rand();
+     ember[i]=-1;
      points.set([x-800+112*e.dir+23*cos(a),(y-564)/.342+26*sin(a),163+25*sin(a),5+4*rand(),a,.41,.95,.68+rand()*.66],i*8);
      speed.set([r*cos(a)-96*e.dir,240*sin(n*3.7),240+r*.78*sin(a),12+13*rand(),2.4*cos(a),.38,0],i*7);
      active.add(i)
@@ -99,28 +106,28 @@ function burst(e){
 function petals(dt,g){
  if(dt>0){
  if(g.t>0&&!g.result)fall(dt);
- if(g.move===2||g.burnAge<.2){
+ {
    let [cx,cy]=foot(g.bx,g.by);
    let u=(g.span-g.timer)/(g.span-.41);
-   for(let i=0;i<min(N,23000+deposit);i+=17){
+   for(let i=0;i<23000;i+=17){
+     if(!caught[i]&&(g.move!==2||!points[i*8+3]||points[i*8+2]>32||ember[i]>=0))continue;
      let j=i*8,h=i*7,ptr=wasm.swirl(i,points[j]-cx+800,points[j+1]-(cy-564)/.342,points[j+2],dt,speed[h],speed[h+1],speed[h+2]);
      if(ptr){
-       speed.set(new Float32Array(wasm.memory.buffer,ptr,3),h);caught[i]=1;active.add(i);
+       speed.set(new Float32Array(wasm.memory.buffer,ptr,3),h);caught[i]=1;liftPetal(i);
        speed[h+3]=g.look*(11+i%15);speed[h+4]=0;speed[h+5]=.44;
-       if(u>.28+(i%9)*.056)ember[i]=1.12;
+       if(ember[i]<0&&u>.57&&points[j+2]>195+(i%11)*12)ember[i]=0;
      }else if(caught[i]){
+       if(ember[i]<0)points[j+3]=petalRadius[i];
        caught[i]=0;speed[h]=g.look*(653+i%29*34);speed[h+1]*=.31;speed[h+2]+=163;speed[h+4]=g.look*1.35
      }
    }
  }
  if(g.burnAge<5&&!g.result){
-  for(let i=17;i<N;i+=17)if(i%13)ember[i]=max(0,ember[i]-dt);
   for(let i=0;i<min(N,23000+deposit);i+=13){
-    if(ember[i]>0){ember[i]=max(0,ember[i]-dt);continue}
+    if(ember[i]>=0||caught[i]||!points[i*8+3])continue;
     let j=i*8,h=i*7;
     if(points[j+2]>68||!wasm.ignites(points[j],points[j+1]))continue;
-    ember[i]=.72+rand()*.62;
-    if(i%3===1)continue;
+    ember[i]=0;liftPetal(i);
     speed[h]+=(rand()-.37)*388;speed[h+1]+=260*rand()-130;speed[h+2]+=434+485*rand();
     speed[h+3]=9+rand()*15;speed[h+4]=4*g.burnDir;speed[h+5]=.55;active.add(i)
   }
@@ -134,7 +141,7 @@ function petals(dt,g){
    w.age+=dt;let outer=min(1,w.age/duration)*w.radius;
    for(let i=0;i<min(N,23000+deposit);i++){
     let j=i*8,h=i*7,dx=points[j]-w.x,dy=points[j+1]-w.y,z=points[j+2],d2=dx*dx+dy*dy+z*z;
-    if(d2<inner*inner||d2>=outer*outer)continue;
+    if(!points[j+3]||d2<inner*inner||d2>=outer*outer)continue;
     let u=sqrt(d2)/w.radius,k=w.power*(1-u*u);if(k<.04)continue;
     let d=sqrt(dx*dx+dy*dy)||1,nx=dx/d,ny=dy/d,turn=w.dir*(w.kind===6?-1:1);
     let crest=.5+.5*sin(5*Math.atan2(dy,dx)+u*7+w.dir),plume=w.kind&&rand()<(.053+.20*crest)*w.power;
@@ -149,6 +156,7 @@ function petals(dt,g){
  waves=waves.filter(w=>w.age<(w.kind===8?.19:w.kind?.15:.04));
  if(active.size)needsDraw=true;
  for(let i of active){
+   if(ember[i]>=0&&(ember[i]+=dt)>=.52){caught[i]=0;active.delete(i);continue}
    let j=i*8,h=i*7,m=points[j+7],vx=speed[h],vy=speed[h+1],vz=speed[h+2],spin=speed[h+3],turn=speed[h+4];
    let drag=1/(1+dt*(.74+.0023*sqrt(vx*vx+vy*vy+vz*vz))/m);
    vx*=drag;vy*=drag;vz*=drag;
@@ -166,7 +174,7 @@ function petals(dt,g){
    if(points[j+2]<=0){
     points[j+2]=0;speed[h+5]=0;vz=vz< -70?-vz*.26:0;
     let f=exp(-dt*13);vx*=f;vy*=f;spin*=f;points[j+5]*=.33;
-    if(vx*vx+vy*vy+vz*vz<32){active.delete(i);vx=vy=vz=spin=turn=0;points[j+5]=.085*sin(points[j+4])}
+    if(!caught[i]&&ember[i]<0&&vx*vx+vy*vy+vz*vz<32){active.delete(i);vx=vy=vz=spin=turn=0;points[j+5]=.085*sin(points[j+4])}
    }
    if(abs(points[j])>850){points[j]=clamp(points[j],-850,850);vx*=-.32}
    if(points[j+1]<10||points[j+1]>1040){points[j+1]=clamp(points[j+1],10,1040);vy*=-.31}
@@ -374,8 +382,8 @@ function blades(g){
 function boss(g){
  if(special(g,true))return;
  let [x,y,z]=foot(g.bx,g.by),d=g.look,k=z*1.027,u=g.progress,n=0;
- function pose(i,offset=0,raise=0,dir=d){
-  let f=atlas.kingArts[i],a=x+dir*offset*k,b=y+(6-raise)*k;
+ function pose(i,offset=0,dir=d){
+  let f=atlas.kingArts[i],a=x+dir*offset*k,b=y+[7,7,9,8,9,11,7,8,8][i]*k;
   sprite('KingArts',f,a,b,dir,k);
   if(g.move!==3||g.result||i<6)return;
   let [x1,y1,x2,y2]=[[282,999,283,1168],[676,905,684,1056],[1152,1036,1150,1192]][i-6];
@@ -392,21 +400,21 @@ function boss(g){
  }
  if(!g.life)n=8;
  else if(g.contact&&g.recoil){
-  let dist=abs(g.x-g.bx);return pose(dist<204?3:5,clamp(dist-(dist<204?165:323),-65,27),0,g.lastLook)
+  let dist=abs(g.x-g.bx);return pose(dist<204?3:5,clamp(dist-(dist<204?165:323),-65,27),g.lastLook)
  }else if(g.contact){
   if(g.lastSwing===1)n=5;
-  else return pose(g.lastSwing===4?8:g.lastSwing===0?2:5,g.contact?12:12-u*26,0,g.lastLook)
+  else return pose(g.lastSwing===4?8:g.lastSwing===0?2:5,g.contact?12:12-u*26,g.lastLook)
  }else if(g.stun||g.move===6)n=7;
- else if(g.move===3)return pose(u<.3?6:u<.935?7:8,u<.3||u>=.935?0:-8,u<.3||u>=.935?0:8*sin(PI*(u-.3)/.635));
+ else if(g.move===3)return pose(u<.3?6:u<.935?7:8,u<.3||u>=.935?0:-8);
  else if(g.move===2){let v=min(1,(g.span-g.timer)/(g.span-.41));return pose(v<.36?3:v<.95?4:5,-21*sin(v*PI))}
  else if(g.move===1){
   if(g.swing===1){
-    if(g.timer<.065)return pose(3,-28+34*u,6);
-    n=u<.54?3:6;y-=k*19*sin(PI*u);x+=d*k*(26*u-14)
+    if(g.timer<.065)return pose(3,-28+34*u);
+    n=u<.54?3:6;x+=d*k*(26*u-14)
   }else return pose(g.swing===2?(u<.62?4:3):(u<.37||g.timer<.07?0:1),-19*sin(u*PI)+14*u**6)
  }else if(g.move===5)n=7;
  else if(g.chasing)n=1+(Math.floor(g.march)%2);
- sprite('King',atlas.frames[1][n],x,y+10*k-(n===0?1+sin(time*3+2):0),d,k,0,n,true)
+ sprite('King',atlas.frames[1][n],x,y+k*[10,10,11,16,12,11,32,15,15][n],d,k,0,n,true)
 }
 function knight(g){
  if(special(g,false))return;
@@ -423,12 +431,13 @@ function knight(g){
  }else if(g.guard||g.recoil){
    let a=g.recoil?.205-g.recoil:.55-g.guard;
    let j=g.recoil?(a<.03?3:a<.085?4:a<.13?5:a<.17?6:7):(a<.032?0:a<.072?1:a<.19?2:a<.31?1:a<.43?6:7);
-   return sprite('Parry',atlas.parryFrames[j],x+(g.recoil?sin(a/.205*PI)*8*d:0),y+4,d,.678*z)
+   return sprite('Parry',atlas.parryFrames[j],x+(g.recoil?sin(a/.205*PI)*8*d:0),y+[9,9,9,8,8,8,9,8][j]*.678*z,d,.678*z)
  }else if(g.walking){
-   return sprite('Run',atlas.runFrames[Math.floor(g.stride)%8],x,y-3-2.64*cos((g.stride*.25-.05)*2*PI),d,z*.593,-.032*sin(g.stride*PI*.5))
+   let step=Math.floor(g.stride)%8;
+   return sprite('Run',atlas.runFrames[step],x,y+(step===1?4:5)*z*.593,d,z*.593)
  }
  c.save();if(g.grace)c.globalAlpha=.8+.18*cos(time*57);
- sprite('Knight',atlas.frames[0][n],x,y+6*z-(n===0?1+sin(time*3):0),d,z*.63,0,n);
+ sprite('Knight',atlas.frames[0][n],x,y+z*.63*[7,19,15,7,7,12,21,7,17][n],d,z*.63,0,n);
  c.restore()
 }
 function effects(g){
@@ -449,7 +458,7 @@ function effects(g){
      }
    }else if(id===8&&a<.56){
      let tap=e.damage===5,high=tap||e.damage===1;
-     x+=(high?8:52)*k*e.dir;y-=(high?207:179)*k;
+     x+=(high?8:52)*k*e.dir;y-=(high?175:179)*k;
      let power=tap?.42:1,fade=max(0,1-a/(tap?.23:.56)),core=max(0,1-a/(tap?.087:.19));
      if(!fade){c.restore();continue}
      c.globalAlpha=fade;glow(x,y,248*power,213*power,'#ff6510');
@@ -493,7 +502,7 @@ function effects(g){
      if(e.damage===5&&sprayStart>=0){
        c.globalAlpha=min(1,(.78-a)*3);
        for(let i=0;i<48;i++){
-         let j=(23000+(sprayStart+i)%1400)*8,z=points[j+2],r=points[j+3]*(1+z*.0037);
+         let j=(23000+(sprayStart+i)%1400)*8,z=points[j+2],r=points[j+3]*(1+min(.5,z*.001));
          c.save();c.translate(800+points[j]+panX,564+points[j+1]*.342-z*.94+panY);
          c.rotate(points[j+4]);c.scale(1,.38+.62*abs(sin(points[j+5])));
          c.drawImage(img.Petals,962,767,121,125,-r,-r,2*r,2*r);c.restore()
@@ -563,23 +572,45 @@ function inferno(g,front){
  }
  c.restore()
 }
-function cinders(g){
- if(g.burnAge>=5&&g.move!==2)return;
- c.save();
- for(let i=0;i<N;i++){
-   if(ember[i]<=0||(caught[i]&&points[i*8+1]<(foot(g.bx,g.by)[1]-564)/.342))continue;
-   let j=i*8,z=points[j+2],x=800+points[j]+panX,y=564+points[j+1]*.342-z*.94+panY,r=points[j+3]*(1+z*.001)*(i%17===0?.68:1);
-   c.globalAlpha=min(1,ember[i]*3)*(i%17===0?.76:1);
-   if(z>20){
-     glow(x,y,2*r,2*r,'#ff7e05');
-     line(x,y,x-speed[i*7]*.015,y+speed[i*7+2]*.015,'#ffaa30',2)
+const petalRects=[[962,767,121,125],[1759,802,91,97],[1424,589,77,66]];
+const singed=[];
+function cinders(g,front){
+ const plane=(foot(g.bx,g.by)[1]-564)/.342;
+ const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+ for(let i of active){
+   let j=i*8,age=ember[i];
+   if((!caught[i]&&age<0)||(points[j+1]>=plane)!==front)continue;
+   let x=800+points[j]+panX,y=564+points[j+1]*.342-points[j+2]*.94+panY;
+   let ash=ease((age-.105)/.31),heat=ease(age/.095),r=petalRadius[i]*(1-.83*ash);
+   let ry=r*(.32+.66*abs(sin(points[j+5]))),part=i%3;
+   c.save();c.translate(x,y);
+   c.save();c.rotate(points[j+4]);
+   let opacity=1-ease((age-.33)/.19),cut=1-ease((age-.055)/.35)*.76;
+   let [u,v,w,h]=petalRects[part];
+   c.globalAlpha=opacity;
+   c.drawImage(img.Petals,u,v,w*cut,h,-r,-ry,2*r*cut,2*ry);
+   if(age>0){
+     const tone=Math.round(ash*10),key=3*tone+part;
+     if(!singed[key]){
+       let a=document.createElement('canvas');a.width=a.height=48;
+       let ctx=a.getContext('2d');ctx.drawImage(img.Petals,...petalRects[part],0,0,48,48);
+       ctx.globalCompositeOperation='source-in';
+       ctx.fillStyle='rgb('+(255-22*tone)+','+(128-11*tone)+',15)';
+       ctx.fillRect(0,0,48,48);singed[key]=a
+     }
+     c.globalAlpha=heat*opacity;c.drawImage(singed[key],0,0,48*cut,48,-r,-ry,2*r*cut,2*ry);
+     c.globalAlpha=heat*(1-ash);
+     let edge=r*(2*cut-1.26);glow(edge,0,r*1.3,r*1.3,'#ff8309c4');glow(edge,0,r*.47,r*.47,'#ffec75')
    }
-   c.save();c.translate(x,y);c.rotate(points[j+4]);
-   c.beginPath();c.ellipse(0,0,.8*r,(.17+.28*abs(sin(points[j+5])))*r,0,0,PI*2);
-   c.fillStyle=i%3?'#ff9215':'#ffde41';c.fill();
-   line(-r*.55,0,r*.51,0,'#ffe976',1.5);c.restore()
+   c.restore();
+   if(age>0&&age<.31&&i%4===0){
+     let fire=heat*(1-ease((age-.14)/.19)),cell=(i+Math.floor(age*46))&31;
+     let w=r*1.1,h=r*(.85+fire*1.15);
+     c.rotate(clamp(-speed[i*7]*.000716,-1.17,1.17));c.globalAlpha=fire;
+     c.drawImage(img.Flame,cell%8*104,(cell>>3)*148,104,148,-w/2,-h,w,h)
+   }
+   c.restore()
  }
- c.restore()
 }
 function painting(g){
  let z=g.zoom;
@@ -597,9 +628,9 @@ function painting(g){
  for(let [x,y,r] of [[g.x,g.y,99],[g.bx,g.by,145]]){
   let [a,b,k]=foot(x,y);glow(a,b-6,r*k*1.48,r*k*.35,'#140d19ed');glow(a,b-5,r*k,r*k*.16,'#150d1ae5')
  }
- inferno(g,0);
+ inferno(g,0);cinders(g,false);
  if(g.move===9){knight(g);boss(g)}else if(g.by<=g.y){boss(g);knight(g)}else{knight(g);boss(g)}
- inferno(g,1);cinders(g);blades(g);effects(g);c.restore();
+ inferno(g,1);cinders(g,true);blades(g);effects(g);c.restore();
  c.drawImage(img.Lilies,-55+sin(time*.8)*7+panX*1.86,84+cos(time)*3+panY*1.4,1710,962);
  c=interfaceLayer;c.clearRect(0,0,1600,900);
  if(g.move===14&&!paused){
