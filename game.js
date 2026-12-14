@@ -354,7 +354,7 @@ function prepareLight(){
 }
 function special(g,boss){
  let [sheet,n,dx,up,size,dir]=g.poses[+boss];if(!sheet)return false;
- let [x,y,k]=boss?foot(g.bx,g.by):foot(g.x,g.y);
+ let [x,y,k]=boss?foot(g.bx,g.by):foot(g.poseX,g.poseY);
  let a=x+dx*dir*k,b=y+(6-up)*k,f=atlas.special[sheet-9][n];
  let angle=g.poses[+boss][6];
  if(sheet===10&&n===6&&g.move===14){f=f.slice();f[2]=1020}
@@ -443,6 +443,8 @@ function knight(g){
 function effects(g){
  for(let e of fx){
    let a=g.t-e.time,[x,y,k]=foot(e.x,e.y),id=e.kind;
+   if(id===4&&e.damage===-3)continue;
+   if(id===6&&g.perfect>0)a+=(.68-g.focus)*.88;
    c.save();
    if(id===8&&e.damage===4&&a<.74){
      y-=184*k;let f=1-a/.74;
@@ -544,7 +546,7 @@ function effects(g){
 }
 const fireColors=new Map();
 function inferno(g,front){
- if(g.move!==2&&!g.rushTail&&g.burnAge>=4)return;
+ if(!g.focus&&g.move!==2&&!g.rushTail&&g.burnAge>=4)return;
  const commands=new Float32Array(wasm.memory.buffer,wasm.inferno(front),1+9*3072);
  c.save();
  for(let i=1;i<1+commands[0]*9;i+=9){
@@ -554,7 +556,25 @@ function inferno(g,front){
   if(!fireColors.has(rgb))fireColors.set(rgb,'#'+rgb.toString(16).padStart(6,'0'));
   let color=fireColors.get(rgb);
   if(kind===0){rect(-48,-48,1696,996,color);continue}
-  if(kind===1){glow(x,y,w*.5,h*.5,color);continue}
+  if(kind===1){
+    if(!a)glow(x,y,w*.5,h*.5,color);
+    else {c.save();c.translate(x,y);c.rotate(a);glow(0,0,w*.5,h*.5,color);c.restore()}
+    continue
+  }
+  if(kind===6){
+    let [l,t,r,b,pivot]=cell?atlas.special[1][8]:atlas.frames[0][0];
+    let key='veil'+cell;
+    if(!fireColors.has(key)){
+      let plane=document.createElement('canvas');plane.width=r-l;plane.height=b-t;
+      let ctx=plane.getContext('2d');
+      ctx.drawImage(cell?img.Valor:img.Knight,l,t,r-l,b-t,0,0,r-l,b-t);
+      ctx.globalCompositeOperation='source-atop';ctx.globalAlpha=.72;
+      ctx.fillStyle=color;ctx.fillRect(0,0,r-l,b-t);fireColors.set(key,plane)
+    }
+    let z=w*(cell?.78:.63);
+    c.save();c.translate(x,y);c.scale(h*z,z);
+    c.drawImage(fireColors.get(key),l-pivot,t-b+(cell?9:7));c.restore();continue
+  }
   if(kind===4){line(x,y,x+sin(a)*h,y-cos(a)*h,color,w);continue}
   if(kind===5){line(x,y,w,h,color,a);continue}
   c.save();c.translate(x,y);c.rotate(a);
@@ -625,7 +645,7 @@ function painting(g){
  if(g.t&&wasm.illuminate(panX,panY)){
   lc.putImageData(lightPixels,0,0);c.drawImage(light,panX,panY,1600,900)
  }
- for(let [x,y,r] of [[g.x,g.y,99],[g.bx,g.by,145]]){
+ for(let [x,y,r] of [[g.poseX,g.poseY,99],[g.bx,g.by,145]]){
   let [a,b,k]=foot(x,y);glow(a,b-6,r*k*1.48,r*k*.35,'#140d19ed');glow(a,b-5,r*k,r*k*.16,'#150d1ae5')
  }
  inferno(g,0);cinders(g,false);
@@ -685,15 +705,15 @@ function hud(g){
 
 const touch=matchMedia('(any-pointer:coarse)').matches,scene=$('scene'),held=new Set();
 let wasm,g,fx=[],ready=false,paused=false,muted=false,actions=0,stickX=0,stickY=0,stick=null;
-let music,fury,orchestral=false,audio,gain,buffers=[],last=0,carry=0;
-const fields='x y bx by face look hp life result parries t dash cooldown grace hurt stun atk duration guard freeze shake flash timer span stride march trail red stamina posture walking chasing strong rage recoil contact swing lastSwing lastLook move chain rx ry progress impact beat blows radius overhead perfect bladeX canFinish execs autoGuard taps zoom camX camY pressure rushTail burnAge burnDir'.split(' ');
+let music,fury,scoreBus,orchestral=false,audio,gain,buffers=[],last=0,carry=0;
+const fields='x y bx by face look hp life result parries t dash cooldown grace hurt stun atk duration guard freeze shake flash timer span stride march trail red stamina posture walking chasing strong rage recoil contact swing lastSwing lastLook move chain rx ry progress impact beat blows radius overhead perfect bladeX canFinish execs autoGuard taps zoom camX camY pressure rushTail burnAge burnDir focus rate poseX poseY'.split(' ');
 function bytes(b64){return Uint8Array.from(atob(b64),v=>v.charCodeAt(0))}
 function sound(id,when=0){
  if(!audio||!buffers[id]||muted&&id!==6&&id!==14)return;
  const s=audio.createBufferSource(),v=audio.createGain();s.buffer=buffers[id];
  v.gain.value=id===6?.45:id===14?0:id>=15?.87:id>=7&&id<10?.92:.63;s.loop=id===6||id===14;
  if(id===14)fury=v.gain;
- s.connect(v);v.connect(gain);s.start(when);return s
+ s.connect(v);v.connect(s.loop?scoreBus:gain);s.start(when);return s
 }
 function audioOn(){
  if(audio){audio.resume();if(!music){let at=audio.currentTime+.02;music=sound(6,at);sound(14,at)}}
@@ -707,6 +727,10 @@ function sync(){
   fury.cancelScheduledValues(audio.currentTime);
   fury.setValueAtTime(fury.value,audio.currentTime);
   fury.linearRampToValueAtTime(orchestral?.40:0,audio.currentTime+.8)
+ }
+ if(scoreBus){
+   const x=clamp((.29-g.focus)/.29,0,1);
+   scoreBus.gain.setTargetAtTime(1-.83*(1-x*x*(3-2*x)),audio.currentTime,.012)
  }
  let cues=view[i++];while(cues-->0)sound(view[i++]);
  let count=view[i++];while(count-->0){
@@ -805,7 +829,8 @@ function frame(now){
  controller();
  let dt=clamp((now-last)/1000,0,.067);last=now;
  if(!paused){
-  time+=dt;
+  const sceneDt=dt*g.rate;
+  time+=sceneDt;
   if(ready){
     carry+=dt;
     const key=(a,b)=>Number(held.has(a)||held.has(b));
@@ -813,18 +838,19 @@ function frame(now){
     while(carry>=1/120){wasm.step(x,y,actions);actions=0;carry-=1/120}
     sync()
   }
-  scenery(dt,g)
+  scenery(sceneDt,g)
  }
  painting(g);requestAnimationFrame(frame)
 }
 async function boot(){
  const mod=await WebAssembly.instantiate(bytes(binary));wasm=mod.instance.exports;
- if(wasm.trials()!==67)throw Error('전투 판정 테스트 실패');
+ if(wasm.trials()!==74)throw Error('전투 판정 테스트 실패');
  await Promise.all(Object.entries(pictures).map(async([name,src])=>{
   let pic=img[name]=new Image();pic.src='data:image/png;base64,'+src;await pic.decode()
  }));
  try{
    audio=new AudioContext({latencyHint:'interactive'});gain=audio.createGain();gain.gain.value=.85;
+   scoreBus=audio.createGain();scoreBus.connect(gain);
    let limit=audio.createDynamicsCompressor();limit.threshold.value=-5;limit.ratio.value=6;gain.connect(limit);limit.connect(audio.destination);
    buffers=await Promise.all(audioData.map(b=>audio.decodeAudioData(bytes(b).buffer)))
  }catch(err){console.warn(err);$('sound').textContent='음소거';audio=null}
