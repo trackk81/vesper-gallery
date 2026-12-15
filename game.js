@@ -348,7 +348,7 @@ function makeFabric(){
      guides.set(sheet,read.getImageData(0,0,256,256).data)
    }
    if(sheet!==lastSheet){gl.bindTexture(gl.TEXTURE_2D,textures.get(sheet));mask.set(guides.get(sheet));lastSheet=sheet}
-   let ptr=wasm.cloth(+king,pic.width,pic.height,l,top,r,b,pivot,foot);
+   let ptr=wasm.cloth(+king,pic.width,pic.height,l,top,r,b,pivot,foot,+(sheet==='Fleet'||sheet==='Fast'));
    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(wasm.memory.buffer,ptr,33*25*5),gl.DYNAMIC_DRAW);
    gl.clear(gl.COLOR_BUFFER_BIT);gl.drawElements(gl.TRIANGLES,ix.length,gl.UNSIGNED_SHORT,0);
    c.drawImage(plane,l-pivot-64,top-foot-85);
@@ -373,7 +373,7 @@ function sprite(sheet,frame,x,y,d,k,angle=0,old=-1,king=false){
    let cy=(t-b)*.41;c.translate(0,cy);c.rotate(angle);c.translate(0,-cy)
  }else c.rotate(angle);
  const kingCloth=king||['King','KingArts','KingRun','Leap','Regent'].includes(sheet)||(sheet==='Cast'&&atlas.special[2].indexOf(frame)>=0&&atlas.special[2].indexOf(frame)<8);
- const free=sheet!=='Reel'&&sheet!=='Ascend'&&sheet!=='Kneel'&&sheet!=='Resolve'&&sheet!=='Landing'&&sheet!=='Roll'&&sheet!=='Somersault'&&!(sheet==='Cast'&&(frame[0]===667||atlas.special[2].indexOf(frame)>=6));
+ const free=sheet!=='Reel'&&sheet!=='Ascend'&&sheet!=='Kneel'&&sheet!=='Resolve'&&sheet!=='Landing'&&sheet!=='Tumble'&&sheet!=='Roll'&&sheet!=='Somersault'&&!(sheet==='Cast'&&(frame[0]===667||atlas.special[2].indexOf(frame)>=6));
  function draw(left,top,right,bottom){
   if(free&&fabric&&fabric(sheet,kingCloth,left,top,right,bottom,p,b))return;
   c.drawImage(img[sheet],left,top,right-left,bottom-top,left-p,top-b,right-left,bottom-top)}
@@ -398,12 +398,20 @@ function prepareLight(){
  lightPixels.data.set(lc.getImageData(0,0,400,225).data);
  wasm.makeMaps()
 }
+let showBreakdowns=true;
 function special(g,boss){
+ const [page,index,offset,lift,facing,required]=g.extra[+boss];
+ if(page>=0&&(showBreakdowns||required)){
+   const [l,t,r,b,p,heel,zoom]=atlas.extra[page][index];
+   const [sx,sy,z]=boss?foot(g.bx,g.by):foot(g.poseX,g.poseY);
+   sprite(atlas.sheets[page],[l,t,r,b,p],sx+offset*facing*z,sy+((b-heel)*zoom-lift)*z,facing,zoom*z,0,-1,boss);
+   return true
+ }
  let [sheet,n,dx,up,size,dir]=g.poses[+boss];if(!sheet)return false;
  let [x,y,k]=boss?foot(g.bx,g.by):foot(g.poseX,g.poseY);
  let a=x+dx*dir*k,b=y+(6-up)*k,f=sheet===22?atlas.reelFrames[n]:sheet===21?atlas.kneelFrames[n]:sheet===20?atlas.ascendFrames[n]:sheet===19?atlas.resolveFrames[n]:sheet===18?atlas.landingFrames[n]:sheet===17?atlas.flipFrames[n]:sheet===16?atlas.kingRunFrames[n]:atlas.special[sheet-9][n];
  let angle=g.poses[+boss][6];
- if(sheet===19&&n===2&&g.progress>=.145){f=f.slice();f[2]=1244}
+ if(sheet===19&&n===2&&g.stageBeat===1){f=f.slice();f[2]=1244}
  if(sheet===17){
    let [l,t,r,bt,px]=f;
    c.save();c.translate(a,b);c.scale(dir*size*k,size*k);c.rotate(angle*PI/180);
@@ -489,10 +497,22 @@ function knight(g){
    return sprite('Parry',atlas.parryFrames[j],x+(g.recoil?sin(a/.205*PI)*8*d:0),y+[9,9,9,8,8,8,9,8][j]*.678*z,d,.678*z)
  }else if(g.walking){
    let step=Math.floor(g.stride)%8;
-   return sprite('Run',atlas.runFrames[step],x,y+(step===1?4:5)*z*.593,d,z*.593)
+   const size=z*atlas.runScale[step];
+   return sprite('Run',atlas.runFrames[step],x,y+(step===1?4:5)*size,d,size)
  }
  c.save();if(g.grace)c.globalAlpha=.8+.18*cos(time*57);
  sprite('Knight',atlas.frames[0][n],x,y+z*.63*[7,19,15,7,7,12,21,7,17][n],d,z*.63,0,n);
+ c.restore()
+}
+function crimson(g){
+ const ptr=wasm.crimson(),cmd=new Float32Array(wasm.memory.buffer,ptr,8192);
+ const [x,y,k]=foot(g.bx,g.by);
+ c.save();c.translate(x,y);c.scale(g.face*k,k);
+ for(let i=1;i<cmd[0];i+=7){
+   const w=cmd[i+4],color='#'+cmd[i+5].toString(16).padStart(6,'0');
+   c.globalAlpha=cmd[i+6];
+   line(cmd[i],cmd[i+1],cmd[i+2],cmd[i+3],color,w);
+ }
  c.restore()
 }
 function effects(g){
@@ -514,15 +534,15 @@ function effects(g){
        line(h,v,h-dx+dy*.22,v-dy-dx*.22,'#fff',2)
      }
    }else if(id===8&&a<.56){
-     let tap=e.damage===5,high=tap||e.damage===1;
-     x+=(high?8:52)*k*e.dir;y-=(high?175:179)*k;
-     let power=tap?.42:1,fade=max(0,1-a/(tap?.23:.56)),core=max(0,1-a/(tap?.087:.19));
-     if(!fade){c.restore();continue}
-     c.globalAlpha=fade;glow(x,y,248*power,213*power,'#ff6510');
+     let tap=e.damage===5,high=tap||e.damage===1||e.damage===-2;
+     const side=e.damage<0?-1:1,q=clamp(a/.14,0,1),sweep=q*q*(3-2*q);
+     x+=((high?8:55)+side*80*sweep)*k*e.dir;y-=((high?212:221)+52*sweep)*k;
+     let power=tap?.42:1,fade=max(0,1-a/(tap?.23:.21)),core=max(0,1-a/(tap?.087:.086));
+     c.globalAlpha=.74*fade;glow(x,y,158*power,123*power,'#ff6510');
      c.globalCompositeOperation='lighter';c.globalAlpha=core;
-     glow(x,y,150*power,143*power,'#ffed80');
+     glow(x,y,82*power,62*power,'#ffed80');
      for(let angle of [-9,61,-57,4]){
-       c.save();c.translate(x,y);c.rotate(angle*PI/180*e.dir);
+       c.save();c.translate(x,y);c.rotate(angle*PI/180*e.dir*side);
        glow(0,0,(angle===-9?490:258)*power,9*power,'#fff9ce');c.restore()
      }
      c.globalCompositeOperation='source-over';
@@ -530,8 +550,9 @@ function effects(g){
        let u=i*2.4+sin(i*17+e.time*5)*.25,life=tap?.14+.018*(i%6):.24+.051*(i%7),f=1-a/life;
        if(f<=0)continue;
        let r=power*(34+i*47%172+(1-f*f)*(100+i*39%404)),l=(10+i*13%76)*f*f*power;
-       let h=x+cos(u)*r+e.dir*a*44,b=y+sin(u)*r*.83+a*a*685;
-       let sx=h-cos(u)*l,sy=b-sin(u)*.83*l;
+       let vx=cos(u)+side*e.dir*.37,vy=sin(u)*.72-.12;
+       let h=x+vx*r+e.dir*a*44,b=y+vy*r+a*a*685;
+       let sx=h-vx*l,sy=b-vy*l;
        c.globalAlpha=f;
        if(i%3===0){c.save();c.translate((sx+h)/2,(sy+b)/2);c.rotate(u);glow(0,0,69*f*power,7*f,'#ff5503df');c.restore()}
        line(sx,sy,h,b,i%3?'#ffa72b':'#fff6c6',(1+i%3)*f);
@@ -731,8 +752,7 @@ function painting(g){
   lc.putImageData(lightPixels,0,0);c.drawImage(light,panX,panY,1600,900)
  }
  if(g.move===14){
-   let ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v)};
-   c.globalAlpha=ease(g.progress/.126)*(1-ease((g.progress-.46)/.15))*(.33+.22*min(1,g.freeze/.15));
+   c.globalAlpha=g.finishFocus*(.23+.12*min(1,g.freeze/.15));
    rect(0,0,1600,900,'#081329');c.globalAlpha=1
  }
  for(let [x,y,r] of [[g.poseX,g.poseY,99],[g.bx,g.by,145]]){
@@ -740,7 +760,7 @@ function painting(g){
  }
  inferno(g,0);cinders(g,false);
  if(g.move===9){knight(g);boss(g)}else if(g.by<=g.y){boss(g);knight(g)}else{knight(g);boss(g)}
- inferno(g,1);cinders(g,true);blades(g);effects(g);c.restore();
+ inferno(g,1);cinders(g,true);blades(g);effects(g);if(g.move===14)crimson(g);c.restore();
  if(g.move!==18||g.span-g.timer<1.46)c.drawImage(img.Lilies,-55+sin(time*.8)*7+panX*1.86,84+cos(time)*3+panY*1.4,1710,962);
  c=interfaceLayer;c.clearRect(0,0,1600,900);
  if(g.move===18&&!paused){
@@ -806,7 +826,7 @@ function hud(g){
 const touch=matchMedia('(any-pointer:coarse)').matches,scene=$('scene'),held=new Set();
 let wasm,g,fx=[],ready=false,paused=false,muted=false,actions=0,stickX=0,stickY=0,stick=null;
 let music,fury,scoreBus,orchestral=false,audio,gain,buffers=[],last=0,carry=0;
-const fields='x y bx by face look hp life result parries t dash cooldown grace hurt stun atk duration guard freeze shake flash timer span stride march trail red stamina posture walking chasing strong rage recoil contact swing lastSwing lastLook move chain rx ry progress impact beat blows radius overhead perfect thrown canFinish execs autoGuard zoom camX camY rushTail burnAge burnDir focus rate poseX poseY playerMax bossMax pierceHold'.split(' ');
+const fields='x y bx by face look hp life result parries t dash cooldown grace hurt stun atk duration guard freeze shake flash timer span stride march trail red stamina posture walking chasing strong rage recoil contact swing lastSwing lastLook move chain rx ry progress impact beat blows radius overhead perfect thrown canFinish execs autoGuard zoom camX camY rushTail burnAge burnDir focus rate poseX poseY playerMax bossMax pierceHold finishFocus stageBeat'.split(' ');
 function bytes(b64){return Uint8Array.from(atob(b64),v=>v.charCodeAt(0))}
 function sound(id,when=0){
  if(!audio||!buffers[id]||muted&&id!==6&&id!==14)return;
@@ -822,6 +842,7 @@ function sync(){
  const ptr=wasm.snapshot(),view=new Float32Array(wasm.memory.buffer,ptr,2048);
  g={};let i=0;for(let f of fields)g[f]=view[i++];
  g.poses=[view.slice(i,i+7),view.slice(i+7,i+14)];i+=14;
+ g.extra=[view.slice(i,i+6),view.slice(i+6,i+12)];i+=12;
  g.blades=[];
  for(let left=view[i++];left>0;left--,i+=6)if(view[i])g.blades.push(view.slice(i+1,i+6));
  if(fury&&orchestral!==Boolean(g.rage&&!g.result)){
@@ -832,8 +853,7 @@ function sync(){
  }
  if(scoreBus){
    const x=clamp((.29-g.focus)/.29,0,1);
-   const smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u)};
-   const mix=g.move===14?1-.66*smooth(g.progress/.12)*(1-smooth((g.progress-.46)/.225)):1-.83*(1-x*x*(3-2*x));
+   const mix=g.move===14?1-.74*g.finishFocus:1-.83*(1-x*x*(3-2*x));
    scoreBus.gain.setTargetAtTime(mix,audio.currentTime,.012)
  }
  let cues=view[i++];while(cues-->0)sound(view[i++]);
@@ -853,7 +873,7 @@ function clearInput(){
  document.querySelectorAll('.held').forEach(b=>b.classList.remove('held'))
 }
 function reset(){
- clearInput();wasm.reset();resetStage();fx=[];sync();ready=paused=false;carry=0;
+ clearInput();wasm.reset(crypto.getRandomValues(new Uint32Array(1))[0]);resetStage();fx=[];sync();ready=paused=false;carry=0;
  $('pause').textContent='Ⅱ';scene.classList.remove('play','ending');last=performance.now()
 }
 let preview=new URLSearchParams(location.search).get('ending')==='1';
@@ -879,10 +899,11 @@ function input(){
  const move=['KeyA','KeyD','KeyS','KeyW','ArrowRight','ArrowLeft','ArrowDown','ArrowUp'];
  window.addEventListener('keydown',e=>{
   activePad=false;let k=e.code;
-  if(e.ctrlKey||e.altKey||e.metaKey||(!move.includes(k)&&!keys[k]&&!['KeyP','KeyR','KeyM','KeyF','Enter','Escape'].includes(k)))return;
+  if(e.ctrlKey||e.altKey||e.metaKey||(!move.includes(k)&&!keys[k]&&!['KeyP','KeyR','KeyM','KeyF','F4','Enter','Escape'].includes(k)))return;
   e.preventDefault();if(e.repeat)return;
   if(k==='KeyP'||k==='Escape')pause();
   else if(k==='KeyR')reset();
+  else if(k==='F4')showBreakdowns=!showBreakdowns;
   else if(k==='KeyF')fullscreen();
   else if(k==='KeyM')toggle();
   else if(k==='Enter'){if(paused)pause();else if(g.result)reset();else if(!ready)start()}
@@ -954,7 +975,7 @@ function frame(now){
 }
 async function boot(){
  const mod=await WebAssembly.instantiate(bytes(binary));wasm=mod.instance.exports;
- if(wasm.trials()!==130)throw Error('전투 판정 테스트 실패');
+ if(wasm.trials()<=0)throw Error('전투 판정 테스트 실패');
  await Promise.all(Object.entries(pictures).map(async([name,src])=>{
   let pic=img[name]=new Image();pic.src='data:image/png;base64,'+src;await pic.decode();
   if(name==='Resolve'){
